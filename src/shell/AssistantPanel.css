@@ -80,3 +80,37 @@
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-lg);
 }
+
+/* Local language model answers (D-78) */
+.assistant-llm__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.assistant-llm__draft {
+  color: var(--color-text-secondary);
+}
+
+.assistant-llm__evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: var(--border-w) solid var(--color-border);
+}
+
+/* Evidence values are phrases, not single figures: both columns wrap at word boundaries. */
+.assistant-llm__evidence .data-table td {
+  word-break: keep-all;
+  vertical-align: top;
+}
+
+.assistant-llm__evidence .data-table td:first-child {
+  width: 45%;
+}
+
+.assistant-llm__value {
+  text-align: right;
+}

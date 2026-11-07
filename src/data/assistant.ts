@@ -37,7 +37,7 @@ export const EXAMPLE_QUESTIONS = [
   '오늘 아산공장 OEE는?'
 ];
 
-const SUPPORTED = [
+export const SUPPORTED = [
   '지표 값: "오늘 아산공장 OEE는?", "이번 달 공정 PPM은?"',
   '가장 낮은·높은 대상: "이번 달 OEE가 가장 낮은 라인은?"',
   '불량 원인: "지난주 불량이 늘어난 원인은?"',
@@ -72,7 +72,7 @@ const siteFrom = (q: string, allowed: string[]) => {
 };
 
 /** Korean particle after a word: 은/는, 이/가. Words ending in a Latin letter (OEE, PPM) read with a vowel. */
-const josa = (word: string, withBatchim: string, without: string) => {
+export const josa = (word: string, withBatchim: string, without: string) => {
   const c = word.charCodeAt(word.length - 1);
   const batchim = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0;
   return word + (batchim ? withBatchim : without);
@@ -96,9 +96,9 @@ const METRIC_WORDS: [string[], string][] = [
   [['에너지비용'], 'energy.cost']
 ];
 
-const mwon = (won: number) => (won / 1e6).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const mwon = (won: number) => (won / 1e6).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const fmt = (id: string, v: number | null) => {
+export const fmt = (id: string, v: number | null) => {
   const def = METRICS[id];
   if (v === null) return '데이터 없음';
   if (def.unit === '원') return `${(v / 1e6).toLocaleString('ko-KR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} 백만 원`;

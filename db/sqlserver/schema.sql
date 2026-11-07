@@ -598,6 +598,30 @@ GO
 CREATE INDEX [IX_ts_series_path] ON dbo.[ts_series] ([path], [seq]);
 GO
 
+IF OBJECT_ID(N'dbo.assistant_log', N'U') IS NOT NULL DROP TABLE dbo.[assistant_log];
+GO
+
+CREATE TABLE dbo.[assistant_log] (
+  [id] BIGINT IDENTITY(1, 1) NOT NULL,
+  [asked_at] DATETIME2(0) NOT NULL CONSTRAINT [DF_assistant_log_asked_at] DEFAULT SYSDATETIME(),
+  [user_id] NVARCHAR(24) NULL,
+  [site_ids] NVARCHAR(60) NULL,
+  [question] NVARCHAR(400) NOT NULL,
+  [route] NVARCHAR(12) NOT NULL,
+  [tools] NVARCHAR(MAX) NULL CHECK ([tools] IS NULL OR ISJSON([tools]) = 1),
+  [verified] BIT NULL,
+  [failures] NVARCHAR(MAX) NULL CHECK ([failures] IS NULL OR ISJSON([failures]) = 1),
+  [answer] NVARCHAR(MAX) NULL,
+  [model] NVARCHAR(60) NULL,
+  [ms_total] INT NULL,
+  [ms_llm] INT NULL,
+  CONSTRAINT [PK_assistant_log] PRIMARY KEY ([id])
+);
+GO
+
+EXEC sp_addextendedproperty N'MS_Description', N'AI 도우미 질문 기록(D-78): 처리 경로(rule 규칙·llm 로컬 LLM·table 검증 실패로 표·guide 지원 범위 안내·scope 권한 거절·error), 호출한 도구와 인자, 응답 검증 결과, 응답 시간. asked_at은 실제 시각', N'SCHEMA', N'dbo', N'TABLE', N'assistant_log';
+GO
+
 IF OBJECT_ID(N'dbo.app_state_history', N'U') IS NOT NULL DROP TABLE dbo.[app_state_history];
 GO
 

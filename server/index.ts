@@ -2,7 +2,9 @@
 // would read from public/mock/<path>, rebuilt from SQL Server and InfluxDB. /api/state keeps the
 // processing records made on screens (D-77): GET all, PUT one with its version (stale version →
 // ok false with the newer value), DELETE one.
-// GET /api/health reports both databases. With dist-db/ present (npm run build:db) it also serves the app on the same port.
+// /api/llm relays the AI assistant to the local language model and /api/assistant/log records each
+// question (D-78). GET /api/health reports both databases and the model. With dist-db/ present
+// (npm run build:db) it also serves the app on the same port.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -12,7 +14,8 @@ import { config } from './config.ts';
 import { NotFound, readDocument } from './documents.ts';
 import { influxHealth } from './db/influx.ts';
 import { db } from './db/sql.ts';
-import { deleteState, readState, STATE_KEY, writeState } from './db/state.ts';
+import { deleteState, readState, STATE_KEY, writeAssistantLog, writeState, type AssistantLog } from './db/state.ts';
+import { llmStatus, relayChat, warmUp } from './llm.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC = path.join(root, 'dist-db');
@@ -80,7 +83,7 @@ async function health() {
     .then((p) => p.request().query('SELECT 1 AS ok'))
     .then(() => true)
     .catch(() => false);
-  return { mode: 'db', sqlServer, influxdb: await influxHealth() };
+  return { mode: 'db', sqlServer, influxdb: await influxHealth(), llm: await llmStatus() };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -88,6 +91,19 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/api/state' || url.pathname.startsWith('/api/state/')) {
       return await handleState(req, res, decodeURIComponent(url.pathname.slice('/api/state'.length).replace(/^\//, '')));
+    }
+    if (url.pathname === '/api/llm/status') return json(req, res, 200, await llmStatus());
+    if (url.pathname === '/api/llm/chat' && req.method === 'POST') {
+      try {
+        return await relayChat((await readBody(req)) as Record<string, unknown>, res);
+      } catch (e) {
+        if (res.headersSent) return res.end();
+        return json(req, res, 503, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (url.pathname === '/api/assistant/log' && req.method === 'POST') {
+      await writeAssistantLog(await db(), (await readBody(req)) as AssistantLog);
+      return json(req, res, 200, { ok: true });
     }
     if (req.method !== 'GET') return json(req, res, 405, { error: '읽기 전용 경로입니다' });
     if (url.pathname === '/api/health') {
@@ -118,4 +134,6 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(config.port, () => {
   console.log(`데이터 API: http://localhost:${config.port}/api/health${fs.existsSync(STATIC) ? ` · 앱: http://localhost:${config.port}/` : ''}`);
+  // Load the model now so the first question does not wait 20–30 s for it.
+  void warmUp().then((s) => console.log(s.available ? `로컬 LLM ${s.model} 준비됨` : `로컬 LLM 없음: ${s.error} (규칙 기반으로만 답함)`));
 });

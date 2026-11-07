@@ -3,3 +3,8 @@
   align-items: center;
   gap: var(--space-sm);
 }
+
+/* Under the top bar: its question box keeps working while the drawer is open (D-78). */
+.assistant.ant-drawer {
+  top: var(--shell-header-h);
+}

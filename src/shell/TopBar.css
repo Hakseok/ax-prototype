@@ -81,6 +81,25 @@
   color: var(--color-text-on-header);
 }
 
+.topbar__ask {
+  display: flex;
+  gap: var(--space-sm);
+  flex: 0 1 var(--topbar-ask-w);
+  min-width: 0;
+}
+
+.topbar__ask-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Before a question is typed the button reads as header ink, not an empty dark box. */
+.topbar .topbar__ask .ant-btn:disabled {
+  color: var(--color-text-on-header-muted);
+  background: transparent;
+  border-color: var(--color-border-on-header);
+}
+
 @media (max-width: 48em) {
   .topbar {
     gap: var(--space-xs);
@@ -99,5 +118,10 @@
   }
   .topbar .topbar__site {
     min-width: 0;
+  }
+  /* Phones ask through the assistant icon; the data mode stays in the tag's tooltip. */
+  .topbar__ask,
+  .topbar__mode {
+    display: none;
   }
 }

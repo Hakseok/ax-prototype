@@ -10,6 +10,24 @@ export const STATE_KEY = /^[\w.-]{1,120}$/;
 const logCols = `[at] NVARCHAR(16) '$.at', [user_id] NVARCHAR(24) '$.userId', [action] NVARCHAR(40) '$.action', [note] NVARCHAR(MAX) '$.note'`;
 
 export const stateDdl = (): string[] => [
+  `IF OBJECT_ID(N'dbo.assistant_log', N'U') IS NOT NULL DROP TABLE dbo.[assistant_log];`,
+  `CREATE TABLE dbo.[assistant_log] (
+  [id] BIGINT IDENTITY(1, 1) NOT NULL,
+  [asked_at] DATETIME2(0) NOT NULL CONSTRAINT [DF_assistant_log_asked_at] DEFAULT SYSDATETIME(),
+  [user_id] NVARCHAR(24) NULL,
+  [site_ids] NVARCHAR(60) NULL,
+  [question] NVARCHAR(400) NOT NULL,
+  [route] NVARCHAR(12) NOT NULL,
+  [tools] NVARCHAR(MAX) NULL CHECK ([tools] IS NULL OR ISJSON([tools]) = 1),
+  [verified] BIT NULL,
+  [failures] NVARCHAR(MAX) NULL CHECK ([failures] IS NULL OR ISJSON([failures]) = 1),
+  [answer] NVARCHAR(MAX) NULL,
+  [model] NVARCHAR(60) NULL,
+  [ms_total] INT NULL,
+  [ms_llm] INT NULL,
+  CONSTRAINT [PK_assistant_log] PRIMARY KEY ([id])
+);`,
+  `EXEC sp_addextendedproperty N'MS_Description', N'AI 도우미 질문 기록(D-78): 처리 경로(rule 규칙·llm 로컬 LLM·table 검증 실패로 표·guide 지원 범위 안내·scope 권한 거절·error), 호출한 도구와 인자, 응답 검증 결과, 응답 시간. asked_at은 실제 시각', N'SCHEMA', N'dbo', N'TABLE', N'assistant_log';`,
   `IF OBJECT_ID(N'dbo.app_state_history', N'U') IS NOT NULL DROP TABLE dbo.[app_state_history];`,
   `IF OBJECT_ID(N'dbo.app_state', N'U') IS NOT NULL DROP TABLE dbo.[app_state];`,
   `CREATE TABLE dbo.[app_state] (
@@ -142,6 +160,41 @@ BEGIN
 END`);
   const row = res.recordset[0] as { ok: boolean; version: number; body: string | null };
   return row.ok ? { ok: true as const, version: row.version } : { ok: false as const, version: row.version, value: JSON.parse(row.body!) };
+}
+
+export interface AssistantLog {
+  userId: string | null;
+  siteIds: string[];
+  question: string;
+  route: 'rule' | 'llm' | 'table' | 'guide' | 'scope' | 'error';
+  tools: unknown;
+  verified: boolean | null;
+  failures: string[];
+  answer: string;
+  model: string | null;
+  msTotal: number | null;
+  msLlm: number | null;
+}
+
+const ROUTES = new Set(['rule', 'llm', 'table', 'guide', 'scope', 'error']);
+
+export async function writeAssistantLog(pool: sql.ConnectionPool, l: AssistantLog) {
+  if (!ROUTES.has(l.route) || typeof l.question !== 'string' || !l.question.trim()) throw new Error('잘못된 기록입니다');
+  await pool
+    .request()
+    .input('user', l.userId)
+    .input('sites', (l.siteIds ?? []).join(',').slice(0, 60))
+    .input('q', l.question.slice(0, 400))
+    .input('route', l.route)
+    .input('tools', l.tools === undefined || l.tools === null ? null : JSON.stringify(l.tools))
+    .input('verified', l.verified)
+    .input('failures', JSON.stringify(l.failures ?? []))
+    .input('answer', l.answer ?? null)
+    .input('model', l.model)
+    .input('total', l.msTotal)
+    .input('llm', l.msLlm)
+    .query(`INSERT dbo.assistant_log (user_id, site_ids, question, route, tools, verified, failures, answer, model, ms_total, ms_llm)
+VALUES (@user, @sites, @q, @route, @tools, @verified, @failures, @answer, @model, @total, @llm);`);
 }
 
 /** Reset one record set (the screen's 초기화); the history keeps a NULL row. */

@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
-import { Badge, Button, Dropdown, Popover, Segmented, Select, Space } from 'antd';
-import { BellOutlined, DownOutlined, MessageOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons';
+import { useMemo, useRef, useState } from 'react';
+import { AutoComplete, Badge, Button, Dropdown, Input, Popover, Segmented, Select, Space } from 'antd';
+import { BellOutlined, DownOutlined, MessageOutlined, SearchOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
-import { company, terms } from '../config';
+import { button, company, terms } from '../config';
 import { COMPANY, NOW, formatDateTime } from '../data';
+import { EXAMPLE_QUESTIONS } from '../data/assistant';
+import { askAssistant, useLlmStatus } from './AssistantPanel';
 import { useAlerts } from '../data/alertStore';
 import { DATA_MODE } from '../data/reader';
 import { useTheme } from '../theme/ThemeProvider';
@@ -11,6 +13,57 @@ import { useApp } from './AppContext';
 import { useShellLink } from './links';
 import { homeOf, roleById } from './menu';
 import './TopBar.css';
+
+/**
+ * Question box on every screen (D-78): the question goes to the AI assistant, which opens with the
+ * answer. Example questions are offered while typing. Hidden on phones, where the assistant icon remains.
+ */
+function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
+  const [text, setText] = useState('');
+  const llm = useLlmStatus();
+  // Picking an example with Enter also submits the form: ask once.
+  const picked = useRef(false);
+  const submit = (q: string) => {
+    if (!q.trim()) return;
+    onAsk(q);
+    setText('');
+  };
+  const options = EXAMPLE_QUESTIONS.filter((q) => !text || q.includes(text.trim())).map((q) => ({ value: q, label: q }));
+  return (
+    <form
+      className="topbar__ask"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (picked.current) picked.current = false;
+        else submit(text);
+      }}
+    >
+      <AutoComplete
+        className="topbar__ask-input"
+        value={text}
+        options={options}
+        onChange={setText}
+        onSelect={(q: string) => {
+          picked.current = true;
+          submit(q);
+          setTimeout(() => (picked.current = false), 0);
+        }}
+        defaultActiveFirstOption={false}
+        popupMatchSelectWidth
+      >
+        <Input
+          prefix={<SearchOutlined />}
+          placeholder={llm?.available ? '데이터에 대해 질문하세요. 예: 밤에 압축공기 새는 곳 있어?' : '질문하세요. 예: 이번 달 OEE가 가장 낮은 라인과 이유는?'}
+          aria-label="AI 도우미에게 질문"
+        />
+      </AutoComplete>
+      <Button htmlType="submit" type="primary" disabled={!text.trim()}>
+        {button('질문')}
+      </Button>
+    </form>
+  );
+}
 
 export function TopBar({ onOpenAlerts, onOpenAssistant }: { onOpenAlerts: () => void; onOpenAssistant: () => void }) {
   const app = useApp();
@@ -51,9 +104,11 @@ export function TopBar({ onOpenAlerts, onOpenAssistant }: { onOpenAlerts: () => 
         popupMatchSelectWidth={false}
       />
       <span className="topbar__spacer" />
+      <AskBox onAsk={(q) => (askAssistant(q, app.selectedSiteIds), onOpenAssistant())} />
+      <span className="topbar__spacer" />
       <span className="topbar__tag" title={DATA_MODE === 'db' ? 'SQL Server·InfluxDB에서 읽는 중' : undefined}>
         {terms.badges.virtualData}
-        {DATA_MODE === 'db' ? ` · ${terms.badges.dbMode}` : ''}
+        {DATA_MODE === 'db' && <span className="topbar__mode">&nbsp;· {terms.badges.dbMode}</span>}
       </span>
       <span className="topbar__time num">{formatDateTime(NOW)} 기준</span>
       <Button className="topbar__icon" type="text" aria-label="AI 도우미 열기" icon={<MessageOutlined />} onClick={onOpenAssistant}>

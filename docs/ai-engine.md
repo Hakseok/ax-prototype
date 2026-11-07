@@ -73,6 +73,7 @@ interface Evidence { label: string; value: number; normalRange: [number, number]
 - 맞는 의도가 없으면 지원 범위를 안내한다. 답을 만들어 내지 않는다.
 - 같은 질문(정규화한 문자열)에는 항상 같은 답을 준다.
 - 고객사 설치에서 공개 언어 모델과 도구 호출로 확장하는 설계는 `docs/ai-assistant-onprem.md`에 둔다(D-70).
+- DB 모드에서는 이 해석기가 아는 질문만 직접 답하고, 나머지는 로컬 LLM(Ollama)이 도구를 골라 답한다(D-78, `docs/ai-assistant-onprem.md` 0장). 로컬 LLM 답은 검증 후 표시하고 대화에 저장해 다시 열어도 모델을 다시 부르지 않는다. 규칙 답은 지금처럼 매번 다시 계산한다.
 
 ## 4. 판정과 이력
 

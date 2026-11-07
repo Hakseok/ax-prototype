@@ -15,6 +15,13 @@ export const config = {
     token: env('AX_INFLUX_TOKEN', 'ax-demo-token'),
     org: env('AX_INFLUX_ORG', 'ax-demo')
   },
+  /** Local language model for the AI assistant (D-78). Ollama runs on the same PC. */
+  llm: {
+    url: env('AX_OLLAMA_URL', 'http://localhost:11434'),
+    model: env('AX_LLM_MODEL', 'qwen3:4b-instruct'),
+    keepAlive: env('AX_LLM_KEEP_ALIVE', '60m'),
+    timeoutMs: Number(env('AX_LLM_TIMEOUT_MS', '120000'))
+  },
   /** Site wall-clock offset. Source timestamps are local times without an offset (KST). */
   utcOffsetMin: 9 * 60
 };

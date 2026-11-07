@@ -21,6 +21,8 @@ export function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () 
       open={open}
       onClose={onClose}
       rootClassName="assistant"
+      // Opens under the top bar without a mask, so the question box stays usable (D-78).
+      mask={false}
       destroyOnHidden
     >
       <AssistantPanel />

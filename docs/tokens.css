@@ -246,6 +246,7 @@
   --focus-ring-w:2px;
   --tip-min-w:190px;
   --shell-assistant-w:440px;
+  --topbar-ask-w:560px;
   --landing-max-w:960px;
   --hatch-gap:4px;
   /* P13 process view: sizes in canvas units (the drawing is 1600 × 900 and scales to fit). */

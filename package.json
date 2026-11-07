@@ -16,6 +16,7 @@
     "db:seed": "node --disable-warning=ExperimentalWarning server/seed.ts",
     "db:verify": "node --disable-warning=ExperimentalWarning server/verify.ts",
     "db:reset-state": "node --disable-warning=ExperimentalWarning server/reset-state.ts",
+    "eval:assistant": "node --disable-warning=ExperimentalWarning server/eval-assistant.ts",
     "db:ddl": "node --disable-warning=ExperimentalWarning server/ddl.ts",
     "api": "node --disable-warning=ExperimentalWarning server/index.ts",
     "serve:db": "npm run build:db && npm run api",
@@ -53,6 +54,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "ajv": "^8.20.0",
+    "playwright-core": "^1.56.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.3"
