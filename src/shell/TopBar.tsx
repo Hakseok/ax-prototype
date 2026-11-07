@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { company, terms } from '../config';
 import { COMPANY, NOW, formatDateTime } from '../data';
 import { useAlerts } from '../data/alertStore';
+import { DATA_MODE } from '../data/reader';
 import { useTheme } from '../theme/ThemeProvider';
 import { useApp } from './AppContext';
 import { useShellLink } from './links';
@@ -50,7 +51,10 @@ export function TopBar({ onOpenAlerts, onOpenAssistant }: { onOpenAlerts: () => 
         popupMatchSelectWidth={false}
       />
       <span className="topbar__spacer" />
-      <span className="topbar__tag">{terms.badges.virtualData}</span>
+      <span className="topbar__tag" title={DATA_MODE === 'db' ? 'SQL Server·InfluxDB에서 읽는 중' : undefined}>
+        {terms.badges.virtualData}
+        {DATA_MODE === 'db' ? ` · ${terms.badges.dbMode}` : ''}
+      </span>
       <span className="topbar__time num">{formatDateTime(NOW)} 기준</span>
       <Button className="topbar__icon" type="text" aria-label="AI 도우미 열기" icon={<MessageOutlined />} onClick={onOpenAssistant}>
         <span className="topbar__label">AI 도우미</span>

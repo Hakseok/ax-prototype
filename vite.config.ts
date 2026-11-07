@@ -35,5 +35,6 @@ export default defineConfig({
   // Relative asset and mock paths so the build works from any folder or static host.
   base: './',
   plugins: [react(), saveSamples()],
-  server: { port: 5174, strictPort: true }
+  // DB mode (D-75): the data API (npm run api) answers /api.
+  server: { port: 5174, strictPort: true, proxy: { '/api': 'http://localhost:8787' } }
 });

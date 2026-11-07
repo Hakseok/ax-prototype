@@ -16,7 +16,7 @@
 ```
 
 - 키는 사업장 코드로 시작한다. 실제 설비 번호 체계를 흉내 내지 않는다.
-- 생산 로트 키: `LOT-<라인>-<YYMMDD>-<교대>-<순번>` 예: `LOT-GMH-IM1-260924-B-02`
+- 생산 로트 키: `LOT-<라인>-<YYMMDD>-<교대>-<순번>` 예: `LOT-ASN-PR1-260924-B-02`. 한 교대에 두 제품을 설비별로 나눠 만드는 GMH-IM1은 순번 자리에 사출기 번호를 쓴다(예: `LOT-GMH-IM1-260924-B-05`, D-76).
 
 ## 2. 데이터 묶음
 
@@ -103,3 +103,60 @@ AI 엔진의 현재 결과(건전성, 잔여수명, 원인 후보)는 저장하�
 | AX 투자비·운영비 | ERP 예산(예산 관리는 범위 밖) | SET-020 입력 | ROI 계산에 쓰는 몇 개 항목 | EXE-020 |
 
 QUA-030(클레임·로트 추적)의 처리 단계는 유지하고 확장성(원본 시스템 연계 또는 엑셀 업로드 후 이 화면에서 처리)으로 소개한다. 정비 요청·처리는 설비관리 시스템의 업무라 두지 않는다(D-66).
+
+## 7. DB 모드 저장 구조 (D-75)
+
+같은 가상 데이터를 두 방식으로 읽는다. 화면·계산 함수·PDF는 바뀌지 않는다.
+
+| 모드 | 데이터 위치 | 실행 | 쓰는 곳 |
+| --- | --- | --- | --- |
+| DB 모드(기본) | SQL Server 2025(기록·기준정보), InfluxDB 2.7(시계열) | `npm run dev`, `npm run serve:db` | 시연 PC, 고객사 설치 시연 |
+| 파일 모드 | `public/mock/*.json` | `npm run dev:file`, `npm run build`, `npm run build:artifact` | 테스트, 공개 링크(아티팩트) |
+
+흐름: `npm run gen:data`(고정 시드, `public/mock`) → `npm run db:seed`(두 DB에 적재) → 데이터 API(`npm run api`, Node.js) → 브라우저. API의 `GET /api/data/<경로>`는 파일 모드의 `mock/<경로>`와 같은 문서를 DB에서 다시 만들어 돌려준다. `npm run db:verify`가 55개 문서 전부를 원본과 값·순서까지 비교한다.
+
+### 7.1 SQL Server (데이터베이스 `ax_demo`, 정렬 Korean_100_CI_AS)
+
+테이블 정의는 `server/db/schema.ts` 하나에서 DDL·적재·조회를 모두 만든다. 검토용 DDL은 `npm run db:ddl`이 `db/sqlserver/schema.sql`로 쓴다.
+
+| 구분 | 테이블 |
+| --- | --- |
+| 기준정보 | `site`(+`site_energy`), `line`, `equipment`, `sensor`(정상 범위 `normal_min`·`normal_max`), `product`(+`product_line`), `mold`, `customer`, `collector`(+`collector_equipment`), `app_user`(+`app_user_site`) |
+| 단가·설정 | `unit_cost`(+`unit_cost_version`), `app_document`(AX 기준선·투자비, 데이터 목록 원문 JSON) |
+| 생산·품질 | `production_shift`, `lot`, `delivery`, `claim`(+`claim_lot`, `claim_log`) |
+| 설비·이벤트 | `downtime_event`, `work_order`(+`work_order_log`), `alert`(+`alert_log`), `collector_status`, `ai_result` |
+| 시계열 목록 | `ts_file`(측정값·시작 시각·간격·길이), `ts_series`(태그 조합·배율) |
+
+- 모든 테이블에 `seq`(원본 순서)를 둔다. 목록 안의 목록(사업장 권한, 처리 이력 등)은 자식 테이블(`<부모>_<키>`, `pos`)이다.
+- 공정·업종마다 항목이 다른 값(로트 `params`·`defects`, 교대 실적 `defects`, AI 판정 `decision`)은 JSON 열(`ISJSON` 검사)로 둔다.
+- 시각은 사업장 현지 시각(KST)을 `DATETIME2(0)`로, 날짜는 `DATE`로 둔다. 금액은 `BIGINT`.
+
+### 7.2 InfluxDB 2.7 (조직 `ax-demo`)
+
+| 버킷 | 측정값 | 태그 | 필드 | 간격 | 원본 파일 |
+| --- | --- | --- | --- | --- | --- |
+| `ax_energy` | `energy_hourly` | `site`, `line`, `carrier`(electricity·compressedAir·lng) | `value`(kWh·Nm³) | 1시간 | `energy/hourly-*` |
+| `ax_energy` | `energy_15m` | 같음 | 같음 | 15분 | `energy/quarter-*` |
+| `ax_sensor` | `sensor_hourly` | `site`, `equipment`, `signal` | `value`(실제 단위) | 1시간 | `sensors/hourly-*` |
+| `ax_sensor` | `sensor_minute` | `equipment`, `signal` | `value` | 1분 | `sensors/minute-*` |
+
+- 값은 실제 단위로 저장하고(정수 ÷ 배율), API가 화면 형식(정수 배열 + 배율)으로 되돌린다.
+- 값이 없는 칸은 점을 쓰지 않는다. API는 빈 칸을 `null`로 돌려주고 화면은 미수신으로 표시한다(0이 아님).
+- 시연은 1시간·15분 집계값을 바로 적재한다. 고객사 설치에서는 원시 수집값(초·분)을 받아 InfluxDB 작업(task)으로 15분·1시간 집계를 만든다. 15분은 최대수요전력(피크) 계산 단위라 필수다.
+- 보존 기간: 시연 버킷은 무기한. 고객사 설치 기준안은 원시값은 학습 대상 설비·신호만 장기 보관, 15분·1시간 집계는 영구 보관으로 두고 파일럿에서 정한다.
+
+### 7.3 실행
+
+```
+npm run db:up       # SQL Server 2025(Developer), InfluxDB 2.7 컨테이너 (db/docker-compose.yml)
+npm run db:seed     # 표·버킷을 지우고 다시 적재 (약 10초)
+npm run db:verify   # DB에서 다시 만든 문서 = 생성 파일 확인
+npm run api         # 데이터 API :8787
+npm run dev         # 화면 :5174 (DB 모드, /api는 API로 전달)
+npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API 서버 한 곳(:8787)에서 화면까지 제공
+```
+
+- 연결 값은 `server/config.ts`의 기본값(시연용 값)을 쓰고 환경 변수 `AX_SQL_*`, `AX_INFLUX_*`, `AX_API_PORT`로 바꾼다. 고객사 설치에서는 반드시 바꾼다.
+- DB나 API가 내려가 있으면 화면은 빈 화면 대신 "데이터베이스에서 기준정보를 읽지 못했습니다"와 원인, 조회 버튼을 보인다. 상단 바에는 "가상 데이터 · DB 연동"을 표시한다.
+- 화면에서 처리한 기록(채택·기각, 클레임 단계, 디자이너 편집본 등)은 아직 브라우저 저장소 덧씌우기(D-04)다. DB에 쓰기는 다음 단계다.
+

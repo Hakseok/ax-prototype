@@ -1,0 +1,30 @@
+# Demo databases for DB mode (docs/decisions.md D-75). Local demo only: the passwords and token
+# below are demo values, not secrets. Change them for any customer installation.
+name: ax-prototype
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${AX_SQL_PASSWORD:-AxDemo!2026}
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+  influxdb:
+    image: mirror.gcr.io/library/influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ax-admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${AX_INFLUX_PASSWORD:-AxDemo!2026}
+      DOCKER_INFLUXDB_INIT_ORG: ax-demo
+      DOCKER_INFLUXDB_INIT_BUCKET: ax_energy
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${AX_INFLUX_TOKEN:-ax-demo-token}
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+volumes:
+  sqlserver-data:
+  influxdb-data:

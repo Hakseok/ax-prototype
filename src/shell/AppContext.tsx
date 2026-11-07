@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Button, Result } from 'antd';
 import { useSearchParams } from 'react-router-dom';
+import { terms } from '../config';
 import { COMPANY, loadSites, loadUsers, permittedSites, type Permission, type Site, type User } from '../data';
 import { createLocalStore, useLocalStore } from '../data/localStore';
+import { DATA_MODE } from '../data/reader';
 
 const LEVEL: Record<Permission, number> = { 조회: 1, 편집: 2, 관리: 3 };
 
@@ -32,12 +35,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const savedUserId = useLocalStore(userStore);
   const [params, setParams] = useSearchParams();
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    Promise.all([loadUsers(), loadSites()]).then(([u, s]) => {
-      setUsers(u);
-      setSites(s);
-    });
-  }, []);
+    setLoadError(null);
+    Promise.all([loadUsers(), loadSites()])
+      .then(([u, s]) => {
+        setUsers(u);
+        setSites(s);
+      })
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)));
+  }, [attempt]);
 
   const user = users?.find((u) => u.id === savedUserId) ?? users?.find((u) => u.role === 'executive') ?? users?.[0];
   const allowedSites = useMemo(
@@ -96,6 +105,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [user, users, sites, allowedSites, siteSelection, setSiteSelection, canCompany]);
 
+  // In DB mode the data API or a database can be down: say so instead of a blank page.
+  if (loadError)
+    return (
+      <Result
+        status="warning"
+        title={DATA_MODE === 'db' ? '데이터베이스에서 기준정보를 읽지 못했습니다' : '데이터 파일을 읽지 못했습니다'}
+        subTitle={loadError}
+        extra={<Button type="primary" onClick={() => setAttempt((n) => n + 1)}>{terms.buttons.commands[0]}</Button>}
+      />
+    );
   if (!value) return null;
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

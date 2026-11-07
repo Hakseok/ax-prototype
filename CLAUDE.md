@@ -24,7 +24,8 @@
 ## 기술 구성
 
 - Vite + React + TypeScript, Ant Design 5, Apache ECharts, AG Grid Community, React Router(해시 라우팅), PDF는 pdfmake
-- 서버 없음. 가상 데이터는 스크립트로 한 번 생성해 `public/mock/`에 JSON으로 둔다. 빌드는 상대 경로(`base: './'`)로 만든다.
+- 가상 데이터는 스크립트로 한 번 생성해 `public/mock/`에 JSON으로 둔다. 빌드는 상대 경로(`base: './'`)로 만든다.
+- DB 모드(기본, decisions.md D-75): `npm run db:seed`가 같은 데이터를 SQL Server 2025(기록·기준정보)와 InfluxDB 2.7(시계열)에 넣고, Node.js 데이터 API(`server/`)가 파일과 같은 문서로 돌려준다. 파일 모드(`dev:file`, `build`, `build:artifact`)는 테스트와 공개 링크용으로 유지한다. 화면과 계산 함수는 모드를 모른다.
 - 화면 기준은 1920×1080. EXE-010(경영 현황)과 COM-020(알림 상세)은 휴대폰 폭까지 대응한다.
 
 ## 라이선스 규칙
@@ -32,6 +33,7 @@
 - 허용: MIT, Apache-2.0, BSD, ISC, BlueOak-1.0.0, Zlib, 글꼴은 OFL (BlueOak·Zlib은 PDF 보고서 의존 패키지 때문에 2026-10-17 추가, decisions.md D-46)
 - 금지: GPL·AGPL 계열, AG Grid Enterprise 기능(행 그룹핑, 피벗, 엑셀 내보내기, 트리 데이터, 마스터/디테일), 그 밖의 상용 라이선스
 - 패키지를 추가할 때마다 라이선스를 확인하고 `npm run check:licenses`가 통과해야 한다.
+- DB 서버는 패키지가 아니라 설치 소프트웨어다: InfluxDB 2 OSS(MIT), SQL Server Developer 판(시연·시험 무료, 고객사 운영은 고객사 라이선스). D-75
 - 표 내보내기는 CSV, 보고서는 PDF로 한다.
 
 ## 구조 규칙
@@ -55,6 +57,8 @@ src/
   screens/      설정만으로 안 되는 화면의 보조 코드
 config/         menu.json, company.json, industry-templates.json, terms.json, screens/
 scripts/        gen-data, check-tokens, check-screens, check-licenses, build-artifact
+server/         DB 모드 데이터 API(Node.js): db/schema.ts(테이블 정의 단일 출처), documents.ts(경로↔저장소), seed, verify
+db/             docker-compose.yml(SQL Server·InfluxDB), sqlserver/schema.sql(생성된 DDL)
 ```
 
 ## 데이터 규칙
@@ -71,7 +75,7 @@ scripts/        gen-data, check-tokens, check-screens, check-licenses, build-art
 ## 작업 방식
 
 - `prompts/`의 단계 순서대로 진행한다. 한 단계가 끝나면 멈추고 보고한다.
-- 각 단계 끝에 `npm run check`가 통과해야 한다(2단계부터).
+- 각 단계 끝에 `npm run check`가 통과해야 한다(2단계부터). 데이터 생성이나 `server/`를 바꾸면 `npm run db:seed && npm run db:verify`도 통과해야 한다.
 - 화면을 만들면 개발 서버에서 직접 열어 1920×1080에서 겹침·잘림·콘솔 오류를 확인하고, 확인한 화면 ID를 보고에 적는다. 확인하지 못한 것은 확인하지 못했다고 적는다.
 - 응답과 화면 문구는 한국어, 코드 식별자와 주석은 영어로 쓴다.
 - v1(`D:\ems-prototype`)은 수정하지 않는다.

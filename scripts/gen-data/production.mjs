@@ -306,7 +306,8 @@ function makeLot({ rl, line, site, productId, machine, sh, li, qty, after, sc03,
   const lotEnd = Math.min(sh.end, NOW);
   const ship = lotEnd + DAY + Math.floor(rl.uniform(0, 1.5) * DAY);
   return {
-    id: `LOT-${line.id}-${ymd(t)}-${sh.id}-${String(li + 1).padStart(2, '0')}`,
+    // IM1 runs two products in one shift, each on its own machines: number its lots by machine so ids stay unique.
+    id: `LOT-${line.id}-${ymd(t)}-${sh.id}-${line.id === 'GMH-IM1' ? machine.id.slice(-2) : String(li + 1).padStart(2, '0')}`,
     siteId: site.id, lineId: line.id, productId, date: date(t), shift: sh.id,
     // Weld lots name the robot whose gun made the critical welds that shift.
     equipmentId: line.process === 'welding' ? (sc05 ? 'ASN-WD1-M07' : `${line.id}-M${String(1 + ((Math.floor(t / DAY) + li) % line.machines)).padStart(2, '0')}`) : machine.id,
