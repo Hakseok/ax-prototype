@@ -151,6 +151,7 @@ QUA-030(클레임·로트 추적)의 처리 단계는 유지하고 확장성(원
 npm run db:up       # SQL Server 2025(Developer), InfluxDB 2.7 컨테이너 (db/docker-compose.yml)
 npm run db:seed     # 표·버킷을 지우고 다시 적재 (약 10초)
 npm run db:verify   # DB에서 다시 만든 문서 = 생성 파일 확인
+npm run db:reset-state  # 화면 처리 기록만 초기화
 npm run api         # 데이터 API :8787
 npm run dev         # 화면 :5174 (DB 모드, /api는 API로 전달)
 npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API 서버 한 곳(:8787)에서 화면까지 제공
@@ -158,5 +159,26 @@ npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API �
 
 - 연결 값은 `server/config.ts`의 기본값(시연용 값)을 쓰고 환경 변수 `AX_SQL_*`, `AX_INFLUX_*`, `AX_API_PORT`로 바꾼다. 고객사 설치에서는 반드시 바꾼다.
 - DB나 API가 내려가 있으면 화면은 빈 화면 대신 "데이터베이스에서 기준정보를 읽지 못했습니다"와 원인, 조회 버튼을 보인다. 상단 바에는 "가상 데이터 · DB 연동"을 표시한다.
-- 화면에서 처리한 기록(채택·기각, 클레임 단계, 디자이너 편집본 등)은 아직 브라우저 저장소 덧씌우기(D-04)다. DB에 쓰기는 다음 단계다.
+
+### 7.4 화면 처리 기록 (D-77)
+
+화면에서 처리한 기록은 DB 모드에서 SQL Server에 저장되어 모든 사용자·브라우저가 같은 상태를 본다. 파일 모드에서는 지금처럼 브라우저 저장소다.
+
+| 처리 기록 묶음(`state_key`) | 화면 | 조회용 뷰 |
+| --- | --- | --- |
+| `ai-decisions` | AI 결과 채택·기각 (QUA-020, MNT-011, OPS 등) | `v_ai_decision` |
+| `alert-changes` | 알림 확인·조치·닫기 (COM-020, 알림 센터) | `v_alert_current` |
+| `work-orders` | AI 결과에서 만든 정비 요청과 단계 | `v_work_order_current` |
+| `claims` | 클레임 단계 처리 (QUA-030) | `v_claim_current` |
+| `versions`, `records.<데이터>` | 단가·기준정보 수정 (SET-020 등) | — |
+| `change-log`, `audit-log` | 변경 이력, 감사 기록 | `v_change_log`, `v_audit_log` |
+| `industry`, `hmi-screens` | 업종 템플릿(SET-010), 화면 디자이너 편집본·게시본(SET-080) | — |
+
+- `app_state`: 묶음마다 덧씌우기 문서 1개(JSON)와 판 번호(`version`), 저장한 사용자(`saved_by`). `app_state_history`: 저장할 때마다 1행(초기화는 `body` NULL).
+- `v_processing_log`: 알림·정비 오더·클레임·AI 결과의 처리 이력을 한 표로 본다(대상, 시각, 사용자, 처리, 메모).
+- 저장 방식: 화면은 바로 바뀌고 저장은 순서대로 나간다. 다른 사람이 먼저 저장해 판 번호가 다르면 최신 기록을 받아 이번 변경을 그 위에 다시 적용해 저장한다(최대 3회). 저장에 실패하면 "처리 기록을 데이터베이스에 저장하지 못했습니다"를 띄우고, 다시 열면 DB 상태로 돌아간다. 창으로 돌아오면 다른 사람의 처리를 다시 읽는다.
+- 기록 안의 시각은 시연 현재(2026-09-30 14:30, D-12)이고, `saved_at`만 실제 저장 시각이다.
+- 사용자 구분은 가상 로그인의 사용자 id다. 인증은 없다(고객사 설치에서 사내 인증과 연동).
+- 로그인한 사용자 선택과 AI 도우미 대화 기록은 브라우저마다 다른 것이 맞아 브라우저 저장소에 둔다.
+- 초기화: `npm run db:reset-state`(처리 기록만), `npm run db:seed`(전부 다시 적재). 이력 테이블은 `db:reset-state`에서는 남고 `db:seed`에서는 지워진다.
 

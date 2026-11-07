@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button, Result } from 'antd';
+import { App as AntApp, Button, Result } from 'antd';
 import { useSearchParams } from 'react-router-dom';
 import { terms } from '../config';
 import { COMPANY, loadSites, loadUsers, permittedSites, type Permission, type Site, type User } from '../data';
-import { createLocalStore, useLocalStore } from '../data/localStore';
+import { createLocalStore, loadSharedState, onSharedSaveError, setStateActor, useLocalStore } from '../data/localStore';
 import { DATA_MODE } from '../data/reader';
 
 const LEVEL: Record<Permission, number> = { 조회: 1, 편집: 2, 관리: 3 };
@@ -40,7 +40,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setLoadError(null);
-    Promise.all([loadUsers(), loadSites()])
+    // DB mode: the shared processing records (D-77) load with the master data, before any screen.
+    Promise.all([loadUsers(), loadSites(), loadSharedState()])
       .then(([u, s]) => {
         setUsers(u);
         setSites(s);
@@ -49,6 +50,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [attempt]);
 
   const user = users?.find((u) => u.id === savedUserId) ?? users?.find((u) => u.role === 'executive') ?? users?.[0];
+  const { message } = AntApp.useApp();
+  useEffect(() => setStateActor(user?.id ?? null), [user]);
+  useEffect(() => onSharedSaveError((m) => void message.error(m, 6)), [message]);
+  // Another viewer may have processed something meanwhile: reload the shared records on return.
+  useEffect(() => {
+    if (DATA_MODE !== 'db') return;
+    const refresh = () => void loadSharedState().catch(() => undefined);
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
   const allowedSites = useMemo(
     () => (user && sites ? sites.filter((s) => permittedSites(user, sites.map((x) => x.id)).includes(s.id)) : []),
     [user, sites]

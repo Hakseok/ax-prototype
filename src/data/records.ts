@@ -37,13 +37,13 @@ const overlays = new Map<string, LocalStore<Overlay>>();
 export const overlayStore = (dataset: string): LocalStore<Overlay> => {
   let s = overlays.get(dataset);
   if (!s) {
-    s = createLocalStore<Overlay>(`records.${dataset}`, { added: {}, updated: {}, deleted: [] });
+    s = createLocalStore<Overlay>(`records.${dataset}`, { added: {}, updated: {}, deleted: [] }, { shared: true });
     overlays.set(dataset, s);
   }
   return s;
 };
-export const changeLogStore = createLocalStore<ChangeLogEntry[]>('change-log', []);
-export const auditStore = createLocalStore<AuditEntry[]>('audit-log', []);
+export const changeLogStore = createLocalStore<ChangeLogEntry[]>('change-log', [], { shared: true });
+export const auditStore = createLocalStore<AuditEntry[]>('audit-log', [], { shared: true });
 
 const stamp = () => formatDateTime(NOW).replace(' ', 'T');
 const show = (v: unknown): string => (v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v));

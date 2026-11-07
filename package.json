@@ -15,6 +15,7 @@
     "db:down": "docker compose -f db/docker-compose.yml down",
     "db:seed": "node --disable-warning=ExperimentalWarning server/seed.ts",
     "db:verify": "node --disable-warning=ExperimentalWarning server/verify.ts",
+    "db:reset-state": "node --disable-warning=ExperimentalWarning server/reset-state.ts",
     "db:ddl": "node --disable-warning=ExperimentalWarning server/ddl.ts",
     "api": "node --disable-warning=ExperimentalWarning server/index.ts",
     "serve:db": "npm run build:db && npm run api",

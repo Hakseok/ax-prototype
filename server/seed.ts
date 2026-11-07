@@ -9,6 +9,7 @@ import { RECORD_DOCS, SERIES_DOCS, WHOLE_DOCS, BUCKETS, seriesPoints } from './d
 import { resetBucket, writePoints } from './db/influx.ts';
 import { ddl, tableByName } from './db/schema.ts';
 import { connect, insertRecords } from './db/sql.ts';
+import { stateDdl } from './db/state.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOCK = path.join(root, 'public/mock');
@@ -38,7 +39,8 @@ await master.request().query(
 await master.close();
 
 const pool = await connect();
-for (const stmt of ddl()) await pool.request().batch(stmt);
+// Re-seeding also clears the screen processing records (app_state): a full demo reset.
+for (const stmt of [...ddl(), ...stateDdl()]) await pool.request().batch(stmt);
 for (const b of BUCKETS) await resetBucket(b);
 
 const seq = new Map<string, number>();

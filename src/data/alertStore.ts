@@ -15,7 +15,7 @@ interface AlertChange {
   log?: AlertLogEntry[];
 }
 
-const changes = createLocalStore<Record<string, AlertChange>>('alert-changes', {});
+const changes = createLocalStore<Record<string, AlertChange>>('alert-changes', {}, { shared: true });
 
 // Screen time is frozen at company "now".
 const nowStamp = () => formatDateTime(NOW).replace(' ', 'T');

@@ -40,7 +40,7 @@ const quantile = (xs: number[], q: number) => {
 };
 
 // ---------- decisions (채택·기각) ----------
-export const decisionStore = createLocalStore<Record<string, AiDecision>>('ai-decisions', {});
+export const decisionStore = createLocalStore<Record<string, AiDecision>>('ai-decisions', {}, { shared: true });
 export const decide = (id: string, value: '채택' | '기각', reason: string, userId: string) =>
   decisionStore.set((prev) => ({ ...prev, [id]: { value, reason, by: userId, at: stamp } }));
 const withDecision = <T>(r: AiResult<T>): AiResult<T> => {

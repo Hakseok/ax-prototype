@@ -25,7 +25,7 @@ const DEFAULT: IndustrySetting = {
   changedBy: 'u-admin'
 };
 
-export const industryStore = createLocalStore<IndustrySetting>('industry', DEFAULT);
+export const industryStore = createLocalStore<IndustrySetting>('industry', DEFAULT, { shared: true });
 
 export const templateOf = (id: string): IndustryTemplate => TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
 

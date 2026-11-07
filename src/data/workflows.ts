@@ -21,7 +21,7 @@ const merge = <T extends { id: string; log: WorkOrderLog[] }>(base: T[], o: Over
   });
 
 // ---------- work orders ----------
-export const workOrderStore = createLocalStore<Overlay<WorkOrder>>('work-orders', { added: [], updated: {} });
+export const workOrderStore = createLocalStore<Overlay<WorkOrder>>('work-orders', { added: [], updated: {} }, { shared: true });
 export const allWorkOrders = async (): Promise<WorkOrder[]> => merge(await loadWorkOrders(), workOrderStore.get());
 
 const updateWo = (wo: WorkOrder, patch: Partial<WorkOrder>, entry: WorkOrderLog) =>
@@ -62,7 +62,7 @@ export const useWorkOrders = () => {
 };
 
 // ---------- claims ----------
-export const claimStore = createLocalStore<Overlay<Claim>>('claims', { added: [], updated: {} });
+export const claimStore = createLocalStore<Overlay<Claim>>('claims', { added: [], updated: {} }, { shared: true });
 export const allClaims = async (): Promise<Claim[]> => merge(await loadClaims(), claimStore.get());
 
 export const claimActions = {

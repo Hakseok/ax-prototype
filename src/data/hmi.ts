@@ -107,7 +107,7 @@ interface Overlay {
   /** Latest published version when it differs from the base file. */
   published?: HmiScreen;
 }
-export const hmiStore = createLocalStore<Record<string, Overlay>>('hmi-screens', {});
+export const hmiStore = createLocalStore<Record<string, Overlay>>('hmi-screens', {}, { shared: true });
 
 /** Published screens of a site (what the viewer shows), in name order. */
 export const publishedScreens = (all: Record<string, Overlay>, siteId: string): HmiScreen[] => {

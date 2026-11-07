@@ -1,6 +1,8 @@
 // npm run api — data API for DB mode (D-75). GET /api/data/<path> returns the document the app
-// would read from public/mock/<path>, rebuilt from SQL Server and InfluxDB. GET /api/health reports
-// both databases. With dist-db/ present (npm run build:db) it also serves the app on the same port.
+// would read from public/mock/<path>, rebuilt from SQL Server and InfluxDB. /api/state keeps the
+// processing records made on screens (D-77): GET all, PUT one with its version (stale version →
+// ok false with the newer value), DELETE one.
+// GET /api/health reports both databases. With dist-db/ present (npm run build:db) it also serves the app on the same port.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -10,6 +12,7 @@ import { config } from './config.ts';
 import { NotFound, readDocument } from './documents.ts';
 import { influxHealth } from './db/influx.ts';
 import { db } from './db/sql.ts';
+import { deleteState, readState, STATE_KEY, writeState } from './db/state.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC = path.join(root, 'dist-db');
@@ -27,6 +30,51 @@ const send = (req: http.IncomingMessage, res: http.ServerResponse, status: numbe
 const json = (req: http.IncomingMessage, res: http.ServerResponse, status: number, value: unknown) =>
   send(req, res, status, JSON.stringify(value), 'application/json; charset=utf-8');
 
+const MAX_BODY = 10 * 1024 * 1024;
+const readBody = (req: http.IncomingMessage): Promise<unknown> =>
+  new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) reject(new Error('본문이 너무 큽니다'));
+      else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('JSON 본문이 아닙니다'));
+      }
+    });
+    req.on('error', reject);
+  });
+
+async function handleState(req: http.IncomingMessage, res: http.ServerResponse, key: string) {
+  const pool = await db();
+  if (!key) {
+    if (req.method !== 'GET') return json(req, res, 405, { error: '허용하지 않는 요청입니다' });
+    return json(req, res, 200, await readState(pool));
+  }
+  if (!STATE_KEY.test(key)) return json(req, res, 400, { error: `잘못된 키: ${key}` });
+  if (req.method === 'PUT') {
+    const body = (await readBody(req)) as { value?: unknown; version?: unknown; userId?: unknown };
+    if (body.value === undefined || !Number.isInteger(body.version)) return json(req, res, 400, { error: 'value와 version이 필요합니다' });
+    const userId = typeof body.userId === 'string' ? body.userId : null;
+    const r = await writeState(pool, key, body.value, body.version as number, userId);
+    console.log(`PUT state ${key} v${body.version} → ${r.ok ? `v${r.version}` : `충돌(v${r.version})`}${userId ? ` · ${userId}` : ''}`);
+    // A version conflict is an expected answer, not an error: 200 with ok false and the newer record set.
+    return json(req, res, 200, r.ok ? { ok: true, version: r.version } : { ok: false, value: r.value, version: r.version });
+  }
+  if (req.method === 'DELETE') {
+    const userId = String(req.headers['x-user-id'] ?? '') || null;
+    await deleteState(pool, key, userId);
+    console.log(`DELETE state ${key}${userId ? ` · ${userId}` : ''}`);
+    return json(req, res, 200, { version: 0 });
+  }
+  return json(req, res, 405, { error: '허용하지 않는 요청입니다' });
+}
+
 async function health() {
   const sqlServer = await db()
     .then((p) => p.request().query('SELECT 1 AS ok'))
@@ -38,7 +86,10 @@ async function health() {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   try {
-    if (req.method !== 'GET') return json(req, res, 405, { error: '읽기 전용 API입니다' });
+    if (url.pathname === '/api/state' || url.pathname.startsWith('/api/state/')) {
+      return await handleState(req, res, decodeURIComponent(url.pathname.slice('/api/state'.length).replace(/^\//, '')));
+    }
+    if (req.method !== 'GET') return json(req, res, 405, { error: '읽기 전용 경로입니다' });
     if (url.pathname === '/api/health') {
       const h = await health();
       return json(req, res, h.sqlServer && h.influxdb ? 200 : 503, h);

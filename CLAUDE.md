@@ -25,7 +25,7 @@
 
 - Vite + React + TypeScript, Ant Design 5, Apache ECharts, AG Grid Community, React Router(해시 라우팅), PDF는 pdfmake
 - 가상 데이터는 스크립트로 한 번 생성해 `public/mock/`에 JSON으로 둔다. 빌드는 상대 경로(`base: './'`)로 만든다.
-- DB 모드(기본, decisions.md D-75): `npm run db:seed`가 같은 데이터를 SQL Server 2025(기록·기준정보)와 InfluxDB 2.7(시계열)에 넣고, Node.js 데이터 API(`server/`)가 파일과 같은 문서로 돌려준다. 파일 모드(`dev:file`, `build`, `build:artifact`)는 테스트와 공개 링크용으로 유지한다. 화면과 계산 함수는 모드를 모른다.
+- DB 모드(기본, decisions.md D-75): `npm run db:seed`가 같은 데이터를 SQL Server 2025(기록·기준정보)와 InfluxDB 2.7(시계열)에 넣고, Node.js 데이터 API(`server/`)가 파일과 같은 문서로 돌려준다. 파일 모드(`dev:file`, `build`, `build:artifact`)는 테스트와 공개 링크용으로 유지한다. 화면과 계산 함수는 모드를 모른다. 화면 처리 기록도 DB 모드에서는 SQL Server(`app_state`)에 저장한다(D-77).
 - 화면 기준은 1920×1080. EXE-010(경영 현황)과 COM-020(알림 상세)은 휴대폰 폭까지 대응한다.
 
 ## 라이선스 규칙

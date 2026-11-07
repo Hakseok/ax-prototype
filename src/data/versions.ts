@@ -13,7 +13,7 @@ export interface ValueVersion {
 }
 
 /** kind -> item id -> versions added on screens (on top of the mock file). */
-export const versionStore = createLocalStore<Record<string, Record<string, ValueVersion[]>>>('versions', {});
+export const versionStore = createLocalStore<Record<string, Record<string, ValueVersion[]>>>('versions', {}, { shared: true });
 
 export const addVersion = (kind: string, id: string, v: { validFrom: string; value: number; userId: string; note: string }) => {
   const at = formatDateTime(NOW).replace(' ', 'T');
