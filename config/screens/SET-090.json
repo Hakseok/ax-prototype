@@ -1,0 +1,12 @@
+{
+  "id": "SET-090",
+  "pattern": "P2",
+  "title": "설비 통신 관제",
+  "permission": { "view": "조회" },
+  "links": [
+    { "label": "수집기 구성도", "to": "SET-100" },
+    { "label": "라인 모니터링", "to": "OPS-030" }
+  ],
+  "note": "가상 회사 4개 사업장의 수집 장치 16대·설비 154대와 그 통신(수집 PC, 사업장 WAN, 본사 수집 서버)을 본다. 노드·이벤트·5분 통신 지표(최근 24시간)는 gen:data가 만들고(master/comm-nodes.json, events/comm-events.json, events/comm-metrics.json), 상태 판정은 src/data/commMonitor.ts 한곳이다. 원래 5단계는 장애·중단 → 긴급, 지연·경고 → 주의, 정보 → 참고(이벤트 기록만)로 대응하고, 수집 중단(events/collection.json)은 0이 아니라 미수신으로 보인다. 시간은 5분 단위로 되돌려 볼 수 있다(난수 시뮬레이션 없음). 조회 전용(D-84).",
+  "exception": "P2 템플릿은 기준정보로 라인별 설비 타일을 그리는 배치도라, 수집 PC·WAN·본사 서버를 잇는 네트워크 토폴로지(확대 단계별로 보이는 내용이 바뀌는 의미 확대, 줌·팬), 자산 트리, 이벤트 로그를 그릴 수 없다. 화면은 src/screens/commMonitor/에 두고 계산은 src/data/commMonitor.ts만 쓴다."
+}

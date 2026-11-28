@@ -1,6 +1,6 @@
-import type { ComponentType } from 'react';
+import { Suspense, type ComponentType } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
-import { Empty } from 'antd';
+import { Empty, Skeleton } from 'antd';
 import { terms } from '../config';
 import { useApp } from './AppContext';
 import { useShellLink } from './links';
@@ -12,6 +12,7 @@ import { patternTemplates } from '../patterns';
 import { PatternSkeleton } from '../patterns/PatternSkeleton';
 import { AlertCenterPage } from '../screens/AlertCenterPage';
 import { IndustryPreview } from '../screens/IndustryPreview';
+import { customScreens } from '../screens/registry';
 import { useIndustry } from '../data/industry';
 import './ScreenHost.css';
 
@@ -55,6 +56,15 @@ export function ScreenHost() {
   // A template without data (D-09): data screens show its KPI set with 데이터 없음.
   if (!industry.hasData && DATA_GROUPS.includes(entry.group)) return <IndustryPreview key={entry.id} entry={entry} />;
   const def = screenDefs.get(entry.id);
+  // A screen the templates cannot draw (its definition says why in "exception").
+  const Custom = def?.exception ? customScreens[entry.id] : undefined;
+  if (def && Custom) {
+    return (
+      <Suspense fallback={<ScreenLayout entry={entry} badges={badges}><Skeleton active /></ScreenLayout>}>
+        <Custom key={`${entry.id}|${app.siteSelection}`} entry={entry} def={def} badges={badges} />
+      </Suspense>
+    );
+  }
   const Template = (def && (patternTemplates as Record<string, ComponentType<TemplateProps>>)[def.pattern]) || null;
   // Remount per screen and site so templates start from their own defaults.
   if (def && Template) return <Template key={`${entry.id}|${app.siteSelection}`} entry={entry} def={def} badges={badges} />;

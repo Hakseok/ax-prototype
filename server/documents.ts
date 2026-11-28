@@ -63,6 +63,8 @@ const RECORD_DOCS: RecordDoc[] = [
   { kind: 'records', pattern: /^quality\/deliveries\.json$/, table: 'delivery' },
   { kind: 'records', pattern: /^events\/alerts\.json$/, table: 'alert' },
   { kind: 'records', pattern: /^events\/collection\.json$/, table: 'collector_status' },
+  { kind: 'records', pattern: /^master\/comm-nodes\.json$/, table: 'comm_node' },
+  { kind: 'records', pattern: /^events\/comm-events\.json$/, table: 'comm_event' },
   { kind: 'records', pattern: /^ai\/results\.json$/, table: 'ai_result' }
 ];
 
@@ -108,6 +110,11 @@ export const SERIES_DOCS: SeriesDoc[] = [
     // Demo plant tags (D-80), one series per virtual tag.
     kind: 'series', pattern: /^demo\/tags-minute\.json$/, bucket: 'ax_sensor', measurement: 'demo_tag_minute', stepMin: 1, lengthKey: 'minutes',
     scopeTag: 'plant', scopeKey: 'plantId', keyTags: ['tag'], scaleOf: (h) => h.scale as number
+  },
+  {
+    // Communication metrics (D-84): 5-minute values of nodes (WAN latency/loss, PC rate/backlog/CPU, equipment response time).
+    kind: 'series', pattern: /^events\/comm-metrics\.json$/, bucket: 'ax_sensor', measurement: 'comm_5m', stepMin: 5, lengthKey: 'slots',
+    scopeTag: 'scope', scopeKey: 'scope', keyTags: ['node', 'metric'], scaleOf: (h) => h.scale as number
   }
 ];
 

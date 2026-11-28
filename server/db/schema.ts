@@ -191,6 +191,23 @@ export const TABLES: TableSpec[] = [
       { key: 'lastSeen', type: 'datetime' }, { key: 'missingFrom', type: 'datetime' }]
   },
   {
+    table: 'comm_node',
+    note: '통신 노드(D-84): 본사 수집 서버, 사업장 WAN 라우터, 수집 PC(이중화 역할), 설비 통신 끝점(프로토콜·태그 수·폴링 주기). 주소는 가상 사설 IP',
+    cols: [id(24), { key: 'type', type: 'str', len: 8, col: 'node_type' }, { ...site, omitNull: true }, { ...line, omitNull: true },
+      { ...ref('collectorId', 24), omitNull: true }, { key: 'name', type: 'str', len: 60 }, { key: 'ip', type: 'str', len: 16 },
+      { key: 'protocol', type: 'str', len: 24, omitNull: true }, { key: 'tags', type: 'int', col: 'tag_count', omitNull: true },
+      { key: 'cycleMs', type: 'int', omitNull: true }, { key: 'role', type: 'str', len: 12, omitNull: true },
+      { key: 'configVersion', type: 'str', len: 8, omitNull: true }, { key: 'certDays', type: 'int', omitNull: true }]
+  },
+  {
+    table: 'comm_event',
+    note: '통신 이벤트(D-84). kind는 원래 분류(장애·지연·경고·정보·중단), 4단계 대응은 src/data/commMonitor.ts. end_at이 없으면 발생 중',
+    cols: [id(16), { key: 'at', type: 'datetime', col: 'occurred_at' }, { key: 'endAt', type: 'datetime' }, site, { ...line, omitNull: true },
+      ref('nodeId', 24), { key: 'kind', type: 'str', len: 8 }, { key: 'title', type: 'str', len: 40 }, { key: 'detail', type: 'str', len: 200 },
+      { key: 'value', type: 'float', omitNull: true }],
+    index: ['site_id']
+  },
+  {
     table: 'app_document',
     note: '설정 문서(AX 기준선·투자, 데이터 목록 등) 원문 JSON',
     cols: [{ key: 'path', type: 'str', len: 120, pk: true }, { key: 'body', type: 'json' }]

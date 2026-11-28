@@ -149,6 +149,16 @@ for (const file of files) {
   if (visible > 5) err(where, `펼친 조회 조건이 ${visible}개 (5개 이하, 나머지는 collapsed)`);
 }
 
+// ---- screens outside the templates: an "exception" reason and a registry entry go together ----
+const customSrc = read('src/screens/registry.ts');
+const customIds = new Set([...customSrc.matchAll(/^ {2}'([A-Z]{3}-\d{3})':/gm)].map((m) => m[1]));
+for (const file of files) {
+  const def = readJson(`config/screens/${file}`);
+  if (def.exception && !customIds.has(def.id)) err(`screens/${file}`, 'exception이 있으나 src/screens/registry.ts에 화면이 없음');
+  if (def.exception) customIds.delete(def.id);
+}
+for (const id of customIds) err('src/screens/registry.ts', `${id}의 정의 파일에 exception(이유)이 없음`);
+
 if (errors.length) {
   console.error(`check:screens 실패 — ${errors.length}건`);
   for (const e of errors) console.error('  ' + e);

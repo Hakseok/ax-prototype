@@ -344,6 +344,22 @@
   --hmi-iso-edge-w:0.8px;
   --hmi-iso-arm-w:9px;
   --hmi-iso-belt-w:26px;
+  /* SET-090 communication topology: sizes in drawing units (the map is about 3000 wide and scales with zoom). */
+  --comm-font-hero:130px;
+  --comm-font-big:72px;
+  --comm-font-server:60px;
+  --comm-font-title:26px;
+  --comm-font-zone:28px;
+  --comm-font-label:13px;
+  --comm-font-meta:11px;
+  --comm-font-metric:10px;
+  --comm-stroke:1.5px;
+  --comm-stroke-strong:3px;
+  --comm-dash:6px;
+  --comm-hatch:8px;
+  /* SET-100 in-app document. */
+  --doc-max-w:980px;
+  --doc-toc-w:220px;
   --report-page-w:794px;
   --report-page-h:1123px;
   /* Print palette of the report preview and PDF: light in every theme. */
