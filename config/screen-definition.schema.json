@@ -56,11 +56,11 @@
     "exception": { "type": "string", "description": "템플릿으로 안 되는 부분과 이유(src/screens 사용 시 필수)" },
     "hmi": {
       "type": "object",
-      "description": "P13 공정도형: viewer(설비 가동 화면), designer(화면 디자이너), scene3d(시연 공장 3D 공정 뷰, D-80)",
+      "description": "P13 공정도형: viewer(설비 가동 화면), designer(화면 디자이너), scene3d(시연 공장 3D 공정 뷰, D-80), twin(시연 공장 라이브 트윈, D-81)",
       "required": ["mode"],
       "additionalProperties": false,
       "properties": {
-        "mode": { "enum": ["viewer", "designer", "scene3d"] },
+        "mode": { "enum": ["viewer", "designer", "scene3d", "twin"] },
         "views": { "type": "array", "items": { "enum": ["process", "energy"] } },
         "playbackStepMin": { "type": "integer", "minimum": 5 },
         "canvas": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },

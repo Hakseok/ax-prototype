@@ -1219,3 +1219,147 @@
 .scene3d-list__item.is-selected {
   background: var(--color-bg-subtle);
 }
+
+/* ---- live twin (D-81) ---- */
+.twin__host {
+  position: absolute;
+  inset: 0;
+}
+
+/* Overlays over the scene: surface panels, dark glass in the digital twin look. */
+.twin-hud {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: var(--space-md);
+  align-items: center;
+  padding: var(--space-xs) var(--space-md);
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--hmi-3d-hud-bg);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  box-shadow: var(--shadow-overlay);
+}
+.twin--glass .twin-hud {
+  border-color: var(--hmi-3d-glass-border);
+  background: var(--hmi-3d-glass-bg);
+  color: var(--hmi-3d-glass-text);
+  backdrop-filter: blur(var(--space-xs));
+}
+.twin--glass .twin-hud .caption {
+  color: var(--hmi-3d-glass-muted);
+}
+
+.twin-flow {
+  top: var(--space-md);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.twin-cctv {
+  right: var(--space-md);
+  bottom: var(--space-md);
+  left: var(--space-md);
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--space-sm);
+  overflow: auto;
+}
+.twin-cctv__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  width: calc(var(--hmi-3d-cctv-w) / 2);
+}
+.twin-cctv__card {
+  flex: 0 1 var(--hmi-3d-cctv-w);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.twin-cctv__view {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-badge);
+  background: var(--hmi-3d-cctv-bg);
+}
+.twin-cctv__card:hover .twin-cctv__view,
+.twin-cctv__card:focus-visible .twin-cctv__view {
+  outline: calc(var(--border-w) * 2) solid var(--hmi-3d-select);
+}
+.twin-cctv__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.twin-cctv__label .status-badge,
+.twin-cctv__label .scene3d-missing {
+  margin-left: auto;
+}
+
+.twin-walk {
+  bottom: var(--space-md);
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+
+.twin-map {
+  bottom: var(--space-md);
+  left: var(--space-md);
+  padding: var(--space-xs);
+}
+.twin-map canvas {
+  display: block;
+}
+
+.scene3d-chip__no,
+.scene3d-list__no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--badge-h);
+  height: var(--badge-h);
+  margin-right: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-text-primary);
+  color: var(--color-bg-surface);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+/* Production status: KPI grid and the hourly estimate chart. */
+.twin-prod {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.twin-prod .chart.chart--fill {
+  flex: 0 0 auto;
+  height: calc(var(--chart-min-h) * 0.7);
+}
+.twin-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-xs) var(--space-md);
+  margin: 0 0 var(--space-sm);
+}
+.twin-kpis dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+.twin-kpis dd {
+  margin: 0;
+}

@@ -40,7 +40,7 @@ export const DEMO = demoPlant as unknown as {
   historyHours: number;
   areas: DemoArea[];
   tags: DemoTag[];
-  scenario: { id: string; title: string; tag: string; from: string; effect: string }[];
+  scenario: { id: string; title: string; tag: string; from: string; to?: string; effect: string }[];
 };
 export const tagById = new Map(DEMO.tags.map((t) => [t.id, t]));
 

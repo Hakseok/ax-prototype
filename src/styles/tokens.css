@@ -154,6 +154,43 @@
   --hmi-3d-holo-bg:var(--p-gray-950);
   --hmi-3d-holo-edge:var(--p-series-cyan-400);
   --hmi-3d-holo-fill:var(--p-ill-blue-700);
+  /* Live twin (D-81). Realistic look: painted frames, cast parts, hoses and pipes. Safety parts that
+     are yellow or red on real machines take the teal guard and dark tones, so no hue reads as a status. */
+  --hmi-3d-frame:var(--p-ill-slate-300);
+  --hmi-3d-accent:var(--p-ill-slate-700);
+  --hmi-3d-cast:var(--p-ill-slate-500);
+  --hmi-3d-journal:var(--p-gray-300);
+  --hmi-3d-hose:var(--p-gray-850);
+  --hmi-3d-water:var(--p-ill-blue-500);
+  --hmi-3d-hot:var(--p-ill-ink-700);
+  --hmi-3d-guard:var(--p-ill-teal-500);
+  --hmi-3d-deck:var(--p-gray-400);
+  --hmi-3d-liner:var(--p-ill-blue-300);
+  /* Digital factory look: enclosed white cabinets, blue trim, light floor. */
+  --hmi-3d-cabinet:var(--p-gray-0);
+  --hmi-3d-trim:var(--p-ill-blue-500);
+  --hmi-3d-plinth:var(--p-gray-700);
+  --hmi-3d-alu:var(--p-gray-300);
+  --hmi-3d-factory-bg:var(--p-gray-100);
+  --hmi-3d-factory-floor:var(--p-ill-floor);
+  --hmi-3d-factory-line:var(--p-gray-300);
+  /* Digital twin look: dark hall and dark glass panels in both themes. */
+  --hmi-3d-twin-bg:var(--p-gray-950);
+  --hmi-3d-twin-floor:var(--p-ill-teal-900);
+  --hmi-3d-twin-floor-line:var(--p-ill-teal-800);
+  --hmi-3d-twin-wall:var(--p-gray-850);
+  --hmi-3d-glass-bg:rgba(13,16,20,.8);
+  --hmi-3d-glass-border:rgba(134,180,230,.35);
+  --hmi-3d-glass-text:var(--p-gray-50);
+  --hmi-3d-glass-muted:var(--p-gray-400);
+  /* Overlays over the scene in the other looks, the virtual CCTV frame and the walk minimap. */
+  --hmi-3d-hud-bg:rgba(255,255,255,.92);
+  --hmi-3d-cctv-bg:var(--p-gray-950);
+  --hmi-3d-map-bg:rgba(13,16,20,.72);
+  --hmi-3d-map-floor:var(--p-gray-700);
+  --hmi-3d-map-eq:var(--p-gray-300);
+  --hmi-3d-map-cone:rgba(107,163,238,.35);
+  --hmi-3d-map-me:var(--p-blue-400);
   /* AI result cards are marked by a neutral accent so they never read as a status. */
   --color-ai:var(--color-series-3);
   --color-ai-bg:var(--color-bg-subtle);
@@ -213,6 +250,11 @@
   --hmi-3d-floor:var(--p-gray-750);
   --hmi-3d-floor-line:var(--p-gray-700);
   --hmi-3d-wall:var(--p-gray-800);
+  --hmi-3d-cabinet:var(--p-gray-200);
+  --hmi-3d-factory-bg:var(--p-gray-850);
+  --hmi-3d-factory-floor:var(--p-ill-floor-dark);
+  --hmi-3d-factory-line:var(--p-gray-700);
+  --hmi-3d-hud-bg:rgba(20,24,29,.92);
   --hmi-iso-top:var(--p-gray-700);
   --hmi-iso-left:var(--p-gray-750);
   --hmi-iso-right:var(--p-gray-800);
@@ -277,6 +319,7 @@
   --line-w:2px;
   --border-w:1px;
   --chart-min-h:240px;
+  --hmi-3d-cctv-w:232px;
   --focus-ring-w:2px;
   --tip-min-w:190px;
   --shell-assistant-w:440px;

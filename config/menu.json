@@ -58,7 +58,7 @@
     { "id":  "SET-090", "group":  "SET", "name":  "설비 통신 관제", "pattern":  "P2", "siteScope":  "site-or-company", "view":  "조회", "phase":  "next", "summary":  "사업장별 수집기·설비 통신 상태를 토폴로지로 보고 장애를 추적한다" },
     { "id":  "SET-100", "group":  "SET", "name":  "수집기 구성도", "pattern":  "P10", "siteScope":  "common", "view":  "관리", "phase":  "next", "summary":  "Historian 수집기(Edge)의 구성·데이터 흐름·장애 동작을 설명한다" },
     { "id":  "DMO-010", "group":  "DMO", "name":  "3D 공정 뷰", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "소재 시연공장(가상)의 카렌다 라인과 PVC 배합 구역을 3D로 보고, 설비별 태그 값과 상태를 최근 24시간 1분 단위로 되돌려 본다" },
-    { "id":  "DMO-020", "group":  "DMO", "name":  "라이브 트윈", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "next", "summary":  "카렌다 라인을 사실적 3D로 보고 물류 흐름·가상 CCTV·걸어 보기로 현장을 설명한다" },
+    { "id":  "DMO-020", "group":  "DMO", "name":  "라이브 트윈", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "카렌다 라인을 사실적 3D로 보고 물류 흐름·가상 CCTV·걸어 보기로 현장을 설명한다" },
     { "id":  "DMO-030", "group":  "DMO", "name":  "통합 현황", "pattern":  "P1", "siteScope":  "common", "view":  "조회", "phase":  "next", "summary":  "시연 공장의 생산·품질·에너지·설비 효율을 한 화면에서 본다" },
     { "id":  "DMO-040", "group":  "DMO", "name":  "로트 추적", "pattern":  "P7", "siteScope":  "common", "view":  "조회", "phase":  "next", "summary":  "로트별 원료·공정 조건·불량을 거슬러 본다" },
     { "id":  "DMO-050", "group":  "DMO", "name":  "품질 요인 분석", "pattern":  "P11", "siteScope":  "common", "view":  "조회", "phase":  "next", "summary":  "두께·기포·표면 불량의 원인 후보를 공정 조건에서 찾는다" },

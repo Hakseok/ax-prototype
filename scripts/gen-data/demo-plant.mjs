@@ -65,7 +65,8 @@ function compound(tag, t) {
 export function buildDemoPlant() {
   const minutes = Math.round(DAY / MIN) + 1;
   const from = NOW - DAY;
-  const missing = new Map(P.scenario.filter((s) => s.effect === '미수신').map((s) => [s.tag, at(s.from)]));
+  // A gap runs from `from` to `to` (exclusive), or to the end when `to` is not given.
+  const missing = new Map(P.scenario.filter((s) => s.effect === '미수신').map((s) => [s.tag, [at(s.from), s.to ? at(s.to) : Infinity]]));
   const series = {};
   for (const tag of P.tags) {
     const fn = tag.id.startsWith('CAL1.') ? calender : compound;
@@ -73,7 +74,8 @@ export function buildDemoPlant() {
     for (let i = 0; i < minutes; i++) {
       const t = from + i * MIN;
       // DMP-SC2: collection stopped — no value at all (shown as 미수신, never 0).
-      values[i] = missing.has(tag.id) && t >= missing.get(tag.id) ? null : Math.round(fn(tag.id, t) * SCALE);
+      const gap = missing.get(tag.id);
+      values[i] = gap && t >= gap[0] && t < gap[1] ? null : Math.round(fn(tag.id, t) * SCALE);
     }
     series[tag.id] = values;
   }

@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DEMO_STATE_LABEL, DEMO_TYPES, type DemoArea, type EquipmentResult } from '../../../data/demoPlant';
+import { DEMO_TYPES, type DemoArea, type EquipmentResult } from '../../../data/demoPlant';
 import { box, createMaterials, rodBetween, tokenColor, type Materials } from './kit';
 import { buildModel, type Model } from './models';
+import { renderChip } from './chip';
 
 export type Look = 'standard' | 'hologram';
 
@@ -230,22 +231,7 @@ export class DemoScene {
         v.model.gauge.fill.scale.y = f * v.model.gauge.h;
         v.model.gauge.fill.position.y = 0.05 + (f * v.model.gauge.h) / 2;
       }
-      const state = r.state === 'unbound' ? null : r.state;
-      // Normal and untagged machines show only their mark; the name appears on hover or selection.
-      const compact = (state === null || state === 'normal') && selected !== r.id;
-      v.chip.className = `scene3d-chip${state ? ` scene3d-chip--${state}` : ' scene3d-chip--none'}${selected === r.id ? ' scene3d-chip--selected' : ''}${compact ? ' scene3d-chip--compact' : ''}`;
-      v.chip.title = r.name;
-      v.chip.textContent = '';
-      const name = document.createElement('span');
-      name.className = 'scene3d-chip__name';
-      name.textContent = r.name;
-      v.chip.appendChild(name);
-      if (state) {
-        const s = document.createElement('span');
-        s.className = 'scene3d-chip__state';
-        s.textContent = DEMO_STATE_LABEL[state];
-        v.chip.appendChild(s);
-      }
+      renderChip(v.chip, r, selected === r.id);
     }
     const sel = selected ? this.views.get(selected) : undefined;
     this.ring.visible = Boolean(sel);

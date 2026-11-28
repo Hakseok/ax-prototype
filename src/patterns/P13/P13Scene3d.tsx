@@ -20,12 +20,62 @@ const LOOK_OPTIONS = [
   { value: 'standard', label: '기본' },
   { value: 'hologram', label: '홀로그램' }
 ];
-const ORDER: DemoState[] = ['critical', 'warning', 'info', 'missing', 'normal'];
+export const ORDER: DemoState[] = ['critical', 'warning', 'info', 'missing', 'normal'];
 
-function StateMark({ state }: { state: DemoState | 'unbound' }) {
+export function StateMark({ state }: { state: DemoState | 'unbound' }) {
   if (state === 'unbound') return <span className="caption">태그 없음</span>;
   if (state === 'missing') return <span className="scene3d-missing">{DEMO_STATE_LABEL.missing}</span>;
   return <StatusBadge level={state} />;
+}
+
+/** Tag values and rule results of the selected machine (DMO-010, DMO-020). */
+export function EquipmentDetail({ pick, type, hint }: { pick: EquipmentResult | null; type?: string; hint: string }) {
+  if (!pick || !type) return <p className="caption">{hint}</p>;
+  const tiles = pick.tiles.filter((t) => t.bound);
+  return (
+    <div className="scene3d-detail">
+      <div className="scene3d-detail__head">
+        <strong>{pick.name}</strong>
+        <span className="caption">{pick.typeName}</span>
+        <StateMark state={pick.state} />
+      </div>
+      <p className="caption">{DEMO_TYPES[type].desc}</p>
+      {tiles.length === 0 ? (
+        <p className="caption">연결된 태그가 없는 설비입니다.</p>
+      ) : (
+        <dl className="scene3d-tiles">
+          {tiles.map((t) => (
+            <div key={t.label} className="scene3d-tile">
+              <dt>{t.label}</dt>
+              <dd className="num">{t.text}</dd>
+              <dd className="caption">{t.sub || t.tag}</dd>
+              <dd><StateMark state={t.state} /></dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+/** Machines ordered by state, worst first; markers number the alarms (digital twin look). */
+export function StateList({ ranked, selected, onPick, markers }: { ranked: EquipmentResult[]; selected: string | null; onPick: (id: string) => void; markers?: Map<string, number> | null }) {
+  return (
+    <ul className="scene3d-list">
+      {ranked.map((r) => (
+        <li key={r.id}>
+          <button type="button" className={`scene3d-list__item${r.id === selected ? ' is-selected' : ''}`} onClick={() => onPick(r.id)}>
+            <StateMark state={r.state} />
+            <span>
+              {markers?.has(r.id) && <span className="scene3d-list__no num">{markers.get(r.id)}</span>}
+              {r.name}
+            </span>
+            <span className="caption">{r.tiles.find((t) => t.state === r.state && r.state !== 'normal')?.label ?? ''}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Scene({ areaId, look, results, selected, onSelect, resetKey }: { areaId: string; look: Look; results: EquipmentResult[]; selected: string | null; onSelect: (id: string | null) => void; resetKey: number }) {
@@ -131,45 +181,10 @@ export function P13Scene3d({ entry, badges }: TemplateProps) {
           </Panel>
           <div className="p13__side">
             <Panel title="선택 설비" className="p13__detail">
-              {pick && pickDef ? (
-                <div className="scene3d-detail">
-                  <div className="scene3d-detail__head">
-                    <strong>{pick.name}</strong>
-                    <span className="caption">{pick.typeName}</span>
-                    <StateMark state={pick.state} />
-                  </div>
-                  <p className="caption">{DEMO_TYPES[pickDef.type].desc}</p>
-                  {pick.tiles.filter((t) => t.bound).length === 0 ? (
-                    <p className="caption">연결된 태그가 없는 설비입니다.</p>
-                  ) : (
-                    <dl className="scene3d-tiles">
-                      {pick.tiles.filter((t) => t.bound).map((t) => (
-                        <div key={t.label} className="scene3d-tile">
-                          <dt>{t.label}</dt>
-                          <dd className="num">{t.text}</dd>
-                          <dd className="caption">{t.sub || t.tag}</dd>
-                          <dd><StateMark state={t.state} /></dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                </div>
-              ) : (
-                <p className="caption">3D 화면에서 설비나 상태 표시를 누르면 태그 값과 판정 근거가 보입니다. 끌어서 돌리고, 휠로 확대합니다.</p>
-              )}
+              <EquipmentDetail pick={pick} type={pickDef?.type} hint="3D 화면에서 설비나 상태 표시를 누르면 태그 값과 판정 근거가 보입니다. 끌어서 돌리고, 휠로 확대합니다." />
             </Panel>
             <Panel title="설비 상태" caption={at ? `${at.slice(11)} 기준` : ''} className="p13__alerts">
-              <ul className="scene3d-list">
-                {ranked.map((r) => (
-                  <li key={r.id}>
-                    <button type="button" className={`scene3d-list__item${r.id === selected ? ' is-selected' : ''}`} onClick={() => set('eq', r.id === selected ? null : r.id)}>
-                      <StateMark state={r.state} />
-                      <span>{r.name}</span>
-                      <span className="caption">{r.tiles.find((t) => t.state === r.state && r.state !== 'normal')?.label ?? ''}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <StateList ranked={ranked} selected={selected} onPick={(id) => set('eq', id === selected ? null : id)} />
             </Panel>
           </div>
         </div>

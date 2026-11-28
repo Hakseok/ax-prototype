@@ -108,6 +108,7 @@
     { "id": "DMP-SC1", "title": "워밍롤 후단 온도가 설정보다 높아짐", "tag": "CAL1.WR01.REAR.TEMP.PV", "from": "2026-09-30T13:40", "effect": "+7.5℃ 편차 (주의)" },
     { "id": "DMP-SC2", "title": "냉각롤 온도 수집 중단", "tag": "CAL1.CR01.CENTER.TEMP.PV", "from": "2026-09-30T14:05", "effect": "미수신" },
     { "id": "DMP-SC3", "title": "CaCO3 B 계량 과투입", "tag": "CMP1.CA02.WT.PV", "from": "2026-09-30T12:00", "effect": "설정 대비 108% (주의)" },
-    { "id": "DMP-SC4", "title": "난연제 B 재고 부족", "tag": "CMP1.FR02.STOCK.PV", "from": "2026-09-30T10:00", "effect": "300 kg 미만 (참고)" }
+    { "id": "DMP-SC4", "title": "난연제 B 재고 부족", "tag": "CMP1.FR02.STOCK.PV", "from": "2026-09-30T10:00", "effect": "300 kg 미만 (참고)" },
+    { "id": "DMP-SC5", "title": "와인더 속도 수집 일시 중단", "tag": "CAL1.WD01.SPEED.PV", "from": "2026-09-30T04:12", "to": "2026-09-30T04:31", "effect": "미수신" }
   ]
 }

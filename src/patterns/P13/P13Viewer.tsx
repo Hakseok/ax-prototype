@@ -32,7 +32,7 @@ import '../P2/P2.css';
 import './P13.css';
 
 export interface P13Definition {
-  hmi: { mode: 'viewer' | 'designer' | 'scene3d'; views?: HmiView[]; playbackStepMin?: number; canvas?: [number, number]; grid?: number; maxSignals?: number };
+  hmi: { mode: 'viewer' | 'designer' | 'scene3d' | 'twin'; views?: HmiView[]; playbackStepMin?: number; canvas?: [number, number]; grid?: number; maxSignals?: number };
 }
 
 const STATES: MachineState[] = ['가동', '정지', '계획 비가동', '미수신'];
