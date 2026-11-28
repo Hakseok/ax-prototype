@@ -27,6 +27,7 @@
 - 가상 데이터는 스크립트로 한 번 생성해 `public/mock/`에 JSON으로 둔다. 빌드는 상대 경로(`base: './'`)로 만든다.
 - DB 모드(기본, decisions.md D-75, D-79): `npm run db:seed`가 같은 데이터를 PostgreSQL(기록·기준정보, 스키마 `ax`)와 InfluxDB 2.7(시계열)에 넣고, Node.js 데이터 API(`server/`)가 파일과 같은 문서로 돌려준다. 파일 모드(`dev:file`, `build`, `build:artifact`)는 테스트와 공개 링크용으로 유지한다. 화면과 계산 함수는 모드를 모른다. 화면 처리 기록도 DB 모드에서는 PostgreSQL(`app_state`)에 저장한다(D-77).
 - AI 도우미(D-78): DB 모드에서 규칙 해석기가 모르는 질문은 같은 PC의 Ollama(`qwen3:4b-instruct`)가 도구(`src/data/assistantTools.ts`)를 골라 답한다. 숫자는 도구 결과에서만 나오고 응답 검증을 통과한 문장만 보인다. 설계는 `docs/ai-assistant-onprem.md`.
+- 소재 시연공장(D-80): 가상 회사와 별도인 시연 공장(`config/demo-plant.json`, 대메뉴 "시연 공장")이다. 전사 합산에 넣지 않는다. 3D 화면은 P13 `scene3d` 모드와 three.js(MIT)로 그리고, 상태는 설비 위 표시로만 보인다.
 - 화면 기준은 1920×1080. EXE-010(경영 현황)과 COM-020(알림 상세)은 휴대폰 폭까지 대응한다.
 
 ## 라이선스 규칙

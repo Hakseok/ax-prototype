@@ -103,6 +103,11 @@ export const SERIES_DOCS: SeriesDoc[] = [
   {
     kind: 'series', pattern: /^sensors\/minute-([\w-]+)\.json$/, bucket: 'ax_sensor', measurement: 'sensor_minute', stepMin: 1, lengthKey: 'minutes',
     scopeTag: 'equipment', scopeKey: 'equipmentId', keyTags: ['signal'], scaleOf: (h) => h.scale as number
+  },
+  {
+    // Demo plant tags (D-80), one series per virtual tag.
+    kind: 'series', pattern: /^demo\/tags-minute\.json$/, bucket: 'ax_sensor', measurement: 'demo_tag_minute', stepMin: 1, lengthKey: 'minutes',
+    scopeTag: 'plant', scopeKey: 'plantId', keyTags: ['tag'], scaleOf: (h) => h.scale as number
   }
 ];
 

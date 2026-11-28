@@ -124,6 +124,36 @@
   --hmi-ill-floor:var(--p-ill-floor);
   --hmi-ill-floor-alt:var(--p-ill-floor-alt);
   --hmi-ill-glass:var(--p-ill-glass);
+  /* 3D process view (D-80): physical materials of the demo plant. Neutral, blue and teal only —
+     red, orange and yellow stay reserved for status, which is drawn as chips, never on the models. */
+  --hmi-3d-bg:var(--p-gray-50);
+  --hmi-3d-floor:var(--p-gray-200);
+  --hmi-3d-floor-line:var(--p-gray-300);
+  --hmi-3d-wall:var(--p-gray-100);
+  --hmi-3d-steel:var(--p-gray-400);
+  --hmi-3d-dark:var(--p-gray-700);
+  --hmi-3d-chrome:var(--p-gray-100);
+  --hmi-3d-ss:var(--p-gray-200);
+  --hmi-3d-white:var(--p-gray-50);
+  --hmi-3d-motor:var(--p-ill-blue-500);
+  --hmi-3d-grate:var(--p-gray-500);
+  --hmi-3d-rubber:var(--p-gray-850);
+  --hmi-3d-glass:var(--p-ill-glass);
+  --hmi-3d-bag:var(--p-ill-slate-100);
+  --hmi-3d-pallet:var(--p-ill-slate-500);
+  --hmi-3d-cell:var(--p-ill-slate-700);
+  --hmi-3d-panel:var(--p-gray-100);
+  --hmi-3d-screen:var(--p-ill-blue-900);
+  --hmi-3d-sock:var(--p-gray-0);
+  --hmi-3d-rail:var(--p-ill-teal-500);
+  --hmi-3d-paint-teal:var(--p-ill-teal-300);
+  --hmi-3d-paint-blue:var(--p-ill-blue-300);
+  --hmi-3d-paint-slate:var(--p-ill-slate-300);
+  --hmi-3d-band:var(--p-ill-slate-700);
+  --hmi-3d-select:var(--p-blue-600);
+  --hmi-3d-holo-bg:var(--p-gray-950);
+  --hmi-3d-holo-edge:var(--p-series-cyan-400);
+  --hmi-3d-holo-fill:var(--p-ill-blue-700);
   /* AI result cards are marked by a neutral accent so they never read as a status. */
   --color-ai:var(--color-series-3);
   --color-ai-bg:var(--color-bg-subtle);
@@ -179,6 +209,10 @@
   --color-series-other:var(--p-gray-500);
   --color-counter-text:var(--p-gray-950);
   --color-effect-subtle:var(--p-blue-900);
+  --hmi-3d-bg:var(--p-gray-900);
+  --hmi-3d-floor:var(--p-gray-750);
+  --hmi-3d-floor-line:var(--p-gray-700);
+  --hmi-3d-wall:var(--p-gray-800);
   --hmi-iso-top:var(--p-gray-700);
   --hmi-iso-left:var(--p-gray-750);
   --hmi-iso-right:var(--p-gray-800);

@@ -3,6 +3,7 @@ import menuJson from '../../config/menu.json';
 import companyJson from '../../config/company.json';
 import termsJson from '../../config/terms.json';
 import templatesJson from '../../config/industry-templates.json';
+import demoPlantJson from '../../config/demo-plant.json';
 
 export type StatusLevel = 'critical' | 'warning' | 'info' | 'normal';
 
@@ -10,6 +11,8 @@ export const menu = menuJson;
 export const company = companyJson;
 export const terms = termsJson;
 export const industryTemplates = templatesJson.templates;
+/** Separate demo plant (D-80), not part of the company's sites. */
+export const demoPlant = demoPlantJson;
 
 const STATUS: Record<StatusLevel, { label: string; shape: string }> = {
   critical: { label: terms.status[0], shape: 'diamond' },

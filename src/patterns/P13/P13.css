@@ -1025,3 +1025,197 @@
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 }
+
+/* ---- 3D process view (D-80) ---- */
+.scene3d {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-surface);
+}
+
+.scene3d__canvas {
+  display: block;
+}
+
+.scene3d__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scene3d__counts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.scene3d__count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* State chip over each machine: same shape, color and words as the status badge. */
+.scene3d-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-badge);
+  background: var(--hmi-iso-chip);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: var(--shadow-overlay);
+}
+
+.scene3d-chip__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 600;
+}
+
+.scene3d-chip__state::before {
+  content: '';
+  width: var(--status-mark);
+  height: var(--status-mark);
+  background: currentColor;
+}
+
+.scene3d-chip--critical .scene3d-chip__state {
+  color: var(--color-status-critical);
+}
+.scene3d-chip--critical .scene3d-chip__state::before {
+  transform: rotate(45deg) scale(0.85);
+}
+.scene3d-chip--warning .scene3d-chip__state {
+  color: var(--color-status-warning);
+}
+.scene3d-chip--warning .scene3d-chip__state::before {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.scene3d-chip--info .scene3d-chip__state {
+  color: var(--color-status-info);
+}
+.scene3d-chip--info .scene3d-chip__state::before {
+  border-radius: 50%;
+  background: transparent;
+  border: calc(var(--border-w) * 2) solid currentColor;
+}
+/* Normal stays achromatic: a short dash. */
+.scene3d-chip--normal .scene3d-chip__state {
+  color: var(--color-text-secondary);
+}
+.scene3d-chip--normal .scene3d-chip__state::before {
+  height: calc(var(--border-w) * 2);
+}
+/* 미수신: no value — dashed outline, never a status color. */
+.scene3d-chip--missing {
+  border-style: dashed;
+  color: var(--color-text-secondary);
+}
+.scene3d-chip--missing .scene3d-chip__state::before {
+  border-radius: 50%;
+  background: transparent;
+  border: var(--border-w) dashed currentColor;
+}
+.scene3d-chip--none {
+  opacity: 0.8;
+}
+.scene3d-chip--compact .scene3d-chip__name {
+  display: none;
+}
+.scene3d-chip--compact:hover .scene3d-chip__name {
+  display: inline;
+}
+.scene3d-chip--compact:hover {
+  z-index: 1;
+}
+.scene3d-chip--selected {
+  border-color: var(--hmi-3d-select);
+  border-width: calc(var(--border-w) * 2);
+}
+
+.scene3d-missing {
+  display: inline-flex;
+  align-items: center;
+  height: var(--badge-h);
+  padding: 0 var(--space-sm);
+  border: var(--border-w) dashed var(--color-border-strong);
+  border-radius: var(--radius-badge);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.scene3d-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.scene3d-detail__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.scene3d-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.scene3d-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.scene3d-tile dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.scene3d-tile dd {
+  margin: 0;
+}
+
+.scene3d-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene3d-list__item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.scene3d-list__item:hover,
+.scene3d-list__item.is-selected {
+  background: var(--color-bg-subtle);
+}
