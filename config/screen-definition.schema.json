@@ -72,30 +72,30 @@
   "additionalProperties": false,
   "allOf": [
     {
-      "if": { "properties": { "pattern": { "const": "P4" } } },
+      "if": { "properties": { "pattern": { "const": "P4" } }, "not": { "required": ["exception"] } },
       "then": { "required": ["dataSource", "filters", "columns", "actions"] }
     },
     {
-      "if": { "properties": { "pattern": { "const": "P8" } } },
+      "if": { "properties": { "pattern": { "const": "P8" } }, "not": { "required": ["exception"] } },
       "then": { "required": ["dataSource", "master", "detail", "actions"] }
     },
     {
-      "if": { "properties": { "pattern": { "const": "P1" } } },
+      "if": { "properties": { "pattern": { "const": "P1" } }, "not": { "required": ["exception"] } },
       "then": { "required": ["kpis", "panels"], "properties": { "kpis": { "minItems": 4, "maxItems": 6 } } }
     },
     {
-      "if": { "properties": { "pattern": { "const": "P3" } } },
+      "if": { "properties": { "pattern": { "const": "P3" } }, "not": { "required": ["exception"] } },
       "then": { "required": ["filters", "target", "chart", "actions"] }
     },
-    { "if": { "properties": { "pattern": { "const": "P2" } } }, "then": { "required": ["diagram"] } },
-    { "if": { "properties": { "pattern": { "const": "P5" } } }, "then": { "required": ["dataSource", "workflow", "list", "content", "actions"] } },
-    { "if": { "properties": { "pattern": { "const": "P6" } } }, "then": { "required": ["dataSource", "mode", "sections", "actions"] } },
-    { "if": { "properties": { "pattern": { "const": "P7" } } }, "then": { "required": ["dataSource", "param", "actions"] } },
-    { "if": { "properties": { "pattern": { "const": "P9" } } }, "then": { "required": ["ledger"] } },
-    { "if": { "properties": { "pattern": { "const": "P10" } } }, "then": { "required": ["report", "actions"] } },
-    { "if": { "properties": { "pattern": { "const": "P11" } } }, "then": { "required": ["filters", "analysis", "actions"] } },
-    { "if": { "properties": { "pattern": { "const": "P12" } } }, "then": { "required": ["assistant"] } },
-    { "if": { "properties": { "pattern": { "const": "P13" } } }, "then": { "required": ["hmi"] } }
+    { "if": { "properties": { "pattern": { "const": "P2" } }, "not": { "required": ["exception"] } }, "then": { "required": ["diagram"] } },
+    { "if": { "properties": { "pattern": { "const": "P5" } }, "not": { "required": ["exception"] } }, "then": { "required": ["dataSource", "workflow", "list", "content", "actions"] } },
+    { "if": { "properties": { "pattern": { "const": "P6" } }, "not": { "required": ["exception"] } }, "then": { "required": ["dataSource", "mode", "sections", "actions"] } },
+    { "if": { "properties": { "pattern": { "const": "P7" } }, "not": { "required": ["exception"] } }, "then": { "required": ["dataSource", "param", "actions"] } },
+    { "if": { "properties": { "pattern": { "const": "P9" } }, "not": { "required": ["exception"] } }, "then": { "required": ["ledger"] } },
+    { "if": { "properties": { "pattern": { "const": "P10" } }, "not": { "required": ["exception"] } }, "then": { "required": ["report", "actions"] } },
+    { "if": { "properties": { "pattern": { "const": "P11" } }, "not": { "required": ["exception"] } }, "then": { "required": ["filters", "analysis", "actions"] } },
+    { "if": { "properties": { "pattern": { "const": "P12" } }, "not": { "required": ["exception"] } }, "then": { "required": ["assistant"] } },
+    { "if": { "properties": { "pattern": { "const": "P13" } }, "not": { "required": ["exception"] } }, "then": { "required": ["hmi"] } }
   ],
   "$defs": {
     "role": { "enum": ["조회", "편집", "관리"] },

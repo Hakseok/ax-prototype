@@ -57,6 +57,10 @@ DROP TABLE IF EXISTS "ai_result" CASCADE;
 
 DROP TABLE IF EXISTS "collector_status" CASCADE;
 
+DROP TABLE IF EXISTS "comm_node" CASCADE;
+
+DROP TABLE IF EXISTS "comm_event" CASCADE;
+
 DROP TABLE IF EXISTS "app_document" CASCADE;
 
 DROP TABLE IF EXISTS "ts_file" CASCADE;
@@ -469,6 +473,45 @@ CREATE TABLE "collector_status" (
 );
 
 COMMENT ON TABLE "collector_status" IS '수집기 상태. missing_from이 있으면 그 시각부터 미수신';
+
+CREATE TABLE "comm_node" (
+  "seq" INTEGER NOT NULL,
+  "id" VARCHAR(24) NOT NULL,
+  "node_type" VARCHAR(8) NULL,
+  "site_id" VARCHAR(8) NULL,
+  "line_id" VARCHAR(16) NULL,
+  "collector_id" VARCHAR(24) NULL,
+  "name" VARCHAR(60) NULL,
+  "ip" VARCHAR(16) NULL,
+  "protocol" VARCHAR(24) NULL,
+  "tag_count" INTEGER NULL,
+  "cycle_ms" INTEGER NULL,
+  "role" VARCHAR(12) NULL,
+  "config_version" VARCHAR(8) NULL,
+  "cert_days" INTEGER NULL,
+  CONSTRAINT "pk_comm_node" PRIMARY KEY ("id")
+);
+
+COMMENT ON TABLE "comm_node" IS '통신 노드(D-84): 본사 수집 서버, 사업장 WAN 라우터, 수집 PC(이중화 역할), 설비 통신 끝점(프로토콜·태그 수·폴링 주기). 주소는 가상 사설 IP';
+
+CREATE TABLE "comm_event" (
+  "seq" INTEGER NOT NULL,
+  "id" VARCHAR(16) NOT NULL,
+  "occurred_at" TIMESTAMP(0) NULL,
+  "end_at" TIMESTAMP(0) NULL,
+  "site_id" VARCHAR(8) NULL,
+  "line_id" VARCHAR(16) NULL,
+  "node_id" VARCHAR(24) NULL,
+  "kind" VARCHAR(8) NULL,
+  "title" VARCHAR(40) NULL,
+  "detail" VARCHAR(200) NULL,
+  "value" DOUBLE PRECISION NULL,
+  CONSTRAINT "pk_comm_event" PRIMARY KEY ("id")
+);
+
+COMMENT ON TABLE "comm_event" IS '통신 이벤트(D-84). kind는 원래 분류(장애·지연·경고·정보·중단), 4단계 대응은 src/data/commMonitor.ts. end_at이 없으면 발생 중';
+
+CREATE INDEX "ix_comm_event_site_id" ON "comm_event" ("site_id", "seq");
 
 CREATE TABLE "app_document" (
   "seq" INTEGER NOT NULL,

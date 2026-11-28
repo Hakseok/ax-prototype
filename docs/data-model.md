@@ -196,3 +196,15 @@ npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API �
 | 시나리오 | DMP-SC1 워밍롤 후단 온도 +7.5 ℃(13:40부터, 주의), DMP-SC2 냉각롤 온도 수집 중단(14:05부터, 미수신), DMP-SC3 CaCO3 B 계량 108 %(12:00부터, 주의), DMP-SC4 난연제 B 재고 300 kg 미만(참고) |
 | 판정 | `src/data/demoPlant.ts`: 온도 설정 편차 5 ℃ 초과 주의·10 ℃ 초과 긴급, 계량 설정의 105 % 초과 주의·110 % 초과 긴급, 혼련시간 설정+60초 초과 주의, 믹서 속도 설정의 90 % 미만 주의·80 % 미만 긴급(혼련 중), 재고 300 kg 미만 참고 |
 
+### 8-1. 설비 통신 관제 데이터 (D-84)
+
+가상 회사 4개 사업장의 수집 장치 16대에 딸린 통신 노드와 이벤트다. SET-090이 쓴다.
+
+| 파일 | 내용 | DB |
+| --- | --- | --- |
+| `master/comm-nodes.json` | 노드 178개: 본사 수집 서버 1, 사업장 WAN 라우터 4, 수집 PC 19(이중화 3곳은 A·B 2대, 역할 Active/Standby/단독, 설정 버전, TLS 인증서 잔여일), 설비 통신 끝점 154(통신 방식, 태그 수, 폴링 주기). 주소는 가상 사설 IP | PostgreSQL `comm_node` |
+| `events/comm-events.json` | 통신 이벤트 14건(시작·끝 시각, 원래 분류 장애·중단·지연·경고·정보, 대상 노드, 내용, 값). 끝 시각이 없으면 발생 중 | PostgreSQL `comm_event` |
+| `events/comm-metrics.json` | 현재까지 24시간, 5분 값 289칸 × 시리즈 220개(`<노드>\|<지표>`: 사업장 `wan`·`loss`, PC `rate`·`backlog`·`cpu`, 설비 `rtt`, 서버 `rate`), 정수 × 배율 10. 값 없음(수집 중단·단절·응답 없음)은 `null` | InfluxDB `ax_sensor`/`comm_5m`, 태그 `scope`·`node`·`metric` |
+
+수집 중단은 `events/collection.json`과 같다: `COL-DGU-MC2-2`와 설비 4대는 14:05부터 값이 없고 화면은 미수신으로 보인다. 상태 대응(장애·중단 → 긴급, 지연·경고 → 주의, 정보 → 참고)은 `src/data/commMonitor.ts`.
+
