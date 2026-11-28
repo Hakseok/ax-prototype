@@ -1,6 +1,6 @@
-import type { ComponentType } from 'react';
+import { Suspense, lazy, type ComponentType } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
-import { Empty } from 'antd';
+import { Empty, Skeleton } from 'antd';
 import { terms } from '../config';
 import { useApp } from './AppContext';
 import { useShellLink } from './links';
@@ -16,6 +16,8 @@ import { useIndustry } from '../data/industry';
 import './ScreenHost.css';
 
 const DATA_GROUPS = ['EXE', 'OPS', 'QUA', 'MNT', 'ENG'];
+// Screens a template cannot express (definition `screen` + `exception`, D-82), loaded on demand.
+const ExceptionScreen = lazy(() => import('../screens/ExceptionScreen'));
 
 export interface TemplateProps {
   entry: ScreenEntry;
@@ -55,6 +57,13 @@ export function ScreenHost() {
   // A template without data (D-09): data screens show its KPI set with 데이터 없음.
   if (!industry.hasData && DATA_GROUPS.includes(entry.group)) return <IndustryPreview key={entry.id} entry={entry} />;
   const def = screenDefs.get(entry.id);
+  if (def && typeof def.screen === 'string') {
+    return (
+      <Suspense fallback={<Skeleton active />}>
+        <ExceptionScreen key={`${entry.id}|${app.siteSelection}`} entry={entry} def={def} badges={badges} />
+      </Suspense>
+    );
+  }
   const Template = (def && (patternTemplates as Record<string, ComponentType<TemplateProps>>)[def.pattern]) || null;
   // Remount per screen and site so templates start from their own defaults.
   if (def && Template) return <Template key={`${entry.id}|${app.siteSelection}`} entry={entry} def={def} badges={badges} />;

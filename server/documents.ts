@@ -63,7 +63,10 @@ const RECORD_DOCS: RecordDoc[] = [
   { kind: 'records', pattern: /^quality\/deliveries\.json$/, table: 'delivery' },
   { kind: 'records', pattern: /^events\/alerts\.json$/, table: 'alert' },
   { kind: 'records', pattern: /^events\/collection\.json$/, table: 'collector_status' },
-  { kind: 'records', pattern: /^ai\/results\.json$/, table: 'ai_result' }
+  { kind: 'records', pattern: /^ai\/results\.json$/, table: 'ai_result' },
+  // Demo plant calender line (D-82).
+  { kind: 'records', pattern: /^demo\/cal1-lots\.json$/, table: 'demo_lot' },
+  { kind: 'records', pattern: /^demo\/cal1-stops\.json$/, table: 'demo_stop' }
 ];
 
 /** Documents kept whole in app_document (settings and the data list). */
@@ -108,6 +111,15 @@ export const SERIES_DOCS: SeriesDoc[] = [
     // Demo plant tags (D-80), one series per virtual tag.
     kind: 'series', pattern: /^demo\/tags-minute\.json$/, bucket: 'ax_sensor', measurement: 'demo_tag_minute', stepMin: 1, lengthKey: 'minutes',
     scopeTag: 'plant', scopeKey: 'plantId', keyTags: ['tag'], scaleOf: (h) => h.scale as number
+  },
+  {
+    // Demo plant calender line (D-82): process tags as 5-minute means, line power by circuit as 15-minute means (kW).
+    kind: 'series', pattern: /^demo\/cal1-process-5m\.json$/, bucket: 'ax_sensor', measurement: 'demo_process_5m', stepMin: 5, lengthKey: 'slots',
+    scopeTag: 'plant', scopeKey: 'plantId', keyTags: ['tag'], scaleOf: (h) => h.scale as number
+  },
+  {
+    kind: 'series', pattern: /^demo\/cal1-energy-15m\.json$/, bucket: 'ax_energy', measurement: 'demo_energy_15m', stepMin: 15, lengthKey: 'slots',
+    scopeTag: 'plant', scopeKey: 'plantId', keyTags: ['circuit'], scaleOf: (h) => h.scale as number
   }
 ];
 

@@ -6,6 +6,49 @@
   "industry": "고무·화학 소재",
   "series": "demo/tags-minute.json",
   "historyHours": 24,
+  "analytics": {
+    "_notice": "카렌다 1라인 통합 분석(D-82, DMO-030~110)의 기준. 30일 생산일(06시 시작)과 오늘 진행분을 gen:data가 만든다. 단가는 모두 시연용 가상 값.",
+    "area": "CAL1",
+    "from": "2026-08-31T06:00",
+    "days": 30,
+    "files": { "lots": "demo/cal1-lots.json", "stops": "demo/cal1-stops.json", "process": "demo/cal1-process-5m.json", "energy": "demo/cal1-energy-15m.json" },
+    "products": [
+      { "id": "EPDM12", "name": "EPDM 시트 1.2t", "thicknessMm": 1.2, "widthM": 1.25, "speed": 22 },
+      { "id": "EPDM16", "name": "EPDM 시트 1.6t", "thicknessMm": 1.6, "widthM": 1.25, "speed": 20 },
+      { "id": "NBR20", "name": "NBR 시트 2.0t", "thicknessMm": 2.0, "widthM": 1.25, "speed": 18 },
+      { "id": "CR30", "name": "CR 시트 3.0t", "thicknessMm": 3.0, "widthM": 1.0, "speed": 14 }
+    ],
+    "densityKgM3": 1250,
+    "designSpeedMargin": 2,
+    "shifts": [
+      { "id": "A", "name": "주간 06~14", "from": 6, "to": 14 },
+      { "id": "B", "name": "오후 14~22", "from": 14, "to": 22 },
+      { "id": "C", "name": "야간 22~06", "from": 22, "to": 6 }
+    ],
+    "stopReasons": ["규격 교체", "원료 대기", "설비 고장", "품질 조정", "계획 정비"],
+    "energyCircuits": [
+      { "id": "bb", "name": "반바리 모터", "meter": "CAL1.EM.BB01" },
+      { "id": "heat", "name": "롤 가열", "meter": "CAL1.EM.HEAT" },
+      { "id": "chill", "name": "냉각(칠러)", "meter": "CAL1.EM.CHILL" },
+      { "id": "drive", "name": "롤·와인더 구동", "meter": "CAL1.EM.DRIVE" },
+      { "id": "base", "name": "공용(압축공기 등)", "meter": "CAL1.EM.BASE" }
+    ],
+    "tou": { "names": { "L": "경부하", "M": "중간부하", "P": "최대부하" }, "light": [22, 8], "peakHours": [11, 13, 14, 15, 16, 17] },
+    "prices": { "touKrwPerKwh": { "L": 96, "M": 142, "P": 198 }, "demandKrwPerKw": 8000, "defectLossKrwPerKg": 1850, "marginKrwPerKg": 420, "batchKg": 180 },
+    "change": { "at": "2026-09-21T06:00", "feature": "coolT", "title": "냉각롤 온도를 31℃ 이하로 운전" },
+    "nextPlannedStop": "2026-10-04T06:00",
+    "processTags": {
+      "crRet": "CAL1.CL01.ROLL2.TEMP.PV",
+      "coolT": "CAL1.CR01.CENTER.TEMP.PV",
+      "speed": "CAL1.WD01.SPEED.PV",
+      "bbT": "CAL1.BB01.TEMP.PV",
+      "mixTime": "CAL1.BB01.MIXTIME.PV",
+      "mxF": "CAL1.MR01.FRONT.TEMP.PV",
+      "wmF": "CAL1.WR01.FRONT.TEMP.PV",
+      "wmR": "CAL1.WR01.REAR.TEMP.PV"
+    },
+    "limits": { "crRet": [85, 98], "coolT": [26, 38], "speedDev": [-2, 2], "bbT": [110, 128], "mixTime": [240, 300], "mxF": [80, 90], "wmF": [72, 84], "moisture": [0, 0.8] }
+  },
   "areas": [
     {
       "id": "CAL1",

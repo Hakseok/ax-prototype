@@ -1,0 +1,17 @@
+{
+  "id": "DMO-070",
+  "pattern": "P3",
+  "title": "에너지 분석",
+  "permission": { "view": "조회" },
+  "badges": ["시연용", "가상 엔진"],
+  "screen": "demo/energy",
+  "exception": "시연 공장 라인 전력(계통 5개, 15분)을 MES 정지·Historian 운전 상태와 맞대어 생산량 기준선(회귀), 정지 중 가열, 재가동 피크를 찾는 화면이라 회사 에너지 파일을 쓰는 P3 템플릿(ENG-020)으로 그릴 수 없다. 조건·차트·표 구성은 P3를 따른다(D-82).",
+  "filters": [
+    { "field": "day", "label": "15분 수요 일자", "control": "date", "default": "2026-09-29", "help": "생산일(06시 시작). 분석 기간 밖이면 최대수요가 가장 큰 날" }
+  ],
+  "target": { "levels": ["line"] },
+  "chart": { "type": "baseline", "unit": "MWh" },
+  "actions": ["조회"],
+  "links": [{ "label": "개선 제안", "to": "DMO-090" }],
+  "note": "기준선은 일별 생산량(t)과 전력량의 1차 회귀. 기준선 표준편차의 1.2배를 넘은 날을 초과일로 본다."
+}

@@ -191,6 +191,21 @@ export const TABLES: TableSpec[] = [
       { key: 'lastSeen', type: 'datetime' }, { key: 'missingFrom', type: 'datetime' }]
   },
   {
+    table: 'demo_lot',
+    note: '시연 공장 카렌다 1라인 로트(D-82): MES 실적·QMS 검사·Historian 로트 평균·EMS 로트 전력. 진행 중 로트는 end_at·quality가 NULL',
+    cols: [id(32), { key: 'workOrder', type: 'str', len: 32 }, ref('productId', 16), { key: 'start', type: 'datetime', col: 'start_at' },
+      { key: 'end', type: 'datetime', col: 'end_at' }, { key: 'status', type: 'str', len: 10 }, { key: 'shift', type: 'str', len: 4 },
+      { key: 'materialLot', type: 'str', len: 32 }, { key: 'moisturePct', type: 'float' }, { key: 'kg', type: 'float' }, { key: 'runMin', type: 'int' },
+      { key: 'microStops', type: 'int' }, { key: 'microStopMin', type: 'int' }, { key: 'batches', type: 'float' }, { key: 'kwhPerBatch', type: 'float' },
+      { key: 'params', type: 'json' }, { key: 'quality', type: 'json' }, { key: 'energy', type: 'json' }]
+  },
+  {
+    table: 'demo_stop',
+    note: '시연 공장 카렌다 1라인 정지(D-82): MES 비가동 기록과 Historian 속도 신호로만 찾은 짧은 정지(source). 진행 중이면 end_at NULL',
+    cols: [id(32), { key: 'start', type: 'datetime', col: 'start_at' }, { key: 'end', type: 'datetime', col: 'end_at' },
+      { key: 'reason', type: 'str', len: 16 }, { key: 'planned', type: 'bool' }, { key: 'source', type: 'str', len: 12 }, ref('lotId', 32)]
+  },
+  {
     table: 'app_document',
     note: '설정 문서(AX 기준선·투자, 데이터 목록 등) 원문 JSON',
     cols: [{ key: 'path', type: 'str', len: 120, pk: true }, { key: 'body', type: 'json' }]

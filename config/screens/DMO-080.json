@@ -1,0 +1,15 @@
+{
+  "id": "DMO-080",
+  "pattern": "P3",
+  "title": "설비 효율",
+  "permission": { "view": "조회" },
+  "badges": ["시연용"],
+  "screen": "demo/oee",
+  "exception": "라인 1개의 OEE 손실을 MES 정지와 Historian 속도 신호로만 찾은 짧은 정지로 나누고 작업 조·반바리 배치 전력을 비교하는 화면이라 회사 계층(사업장→라인→설비)을 내려가는 P3 템플릿(OPS-020)과 맞지 않는다(D-82).",
+  "filters": [],
+  "target": { "levels": ["line"] },
+  "chart": { "type": "lossStructure", "unit": "시간" },
+  "actions": [],
+  "links": [{ "label": "개선 제안", "to": "DMO-090" }],
+  "note": "OEE = 가동률(운전 ÷ 계획 시간) × 성능(실제 속도 ÷ 설계 최고 속도) × 품질(양품 중량 ÷ 생산 중량). 계획 정비는 계획 시간에서 뺀다."
+}

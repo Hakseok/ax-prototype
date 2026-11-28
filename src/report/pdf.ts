@@ -16,7 +16,7 @@ const toBase64 = (buf: ArrayBuffer) => {
   return btoa(s);
 };
 
-const loadPdfMake = async () => {
+export const loadPdfMake = async () => {
   const pdfMake = (await import('pdfmake/build/pdfmake')).default;
   fontsReady ??= (async () => {
     const vfs: Record<string, string> = {};
@@ -33,7 +33,7 @@ const loadPdfMake = async () => {
 };
 
 /** Run fn with the light theme applied, so token reads and chart images use the print palette. */
-const withLightTheme = <T>(fn: () => T): T => {
+export const withLightTheme = <T>(fn: () => T): T => {
   const root = document.documentElement;
   const prev = root.dataset.theme;
   root.dataset.theme = 'light';

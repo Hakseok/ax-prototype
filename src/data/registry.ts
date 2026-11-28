@@ -1,7 +1,7 @@
 // Dataset registry: the one place where a screen definition's "dataSource" name is
 // turned into rows. Templates stay generic; this file knows the data.
 // Step 2 holds the master datasets; steps 3–4 add production, quality, maintenance and AI datasets.
-import { industryTemplates, menu as menuConfig } from '../config';
+import { demoPlant, industryTemplates, menu as menuConfig } from '../config';
 import { mergeAlerts, alertChangesStore } from './alertStore';
 import {
   loadAlerts, loadCollectors, loadCustomers, loadEquipment, loadFile, loadLines, loadMolds, loadProducts, loadSensors, loadSites, loadUsers
@@ -19,6 +19,7 @@ import { applyOverlay, overlayStore, type Row } from './records';
 import { DAY, NOW, PRODUCTION_FROM, parseTime } from './time';
 import type { User } from './types';
 import { allClaims, claimStore } from './workflows';
+import { demoTaskStore } from './demo/stores';
 
 export interface DatasetContext {
   siteIds: string[];
@@ -174,6 +175,21 @@ export const datasets: Record<string, Dataset> = {
     }
   },
   /** Stop events (OPS-050) with duration and the line-minutes they cost (parallel lines: 1/machines). */
+  /** Demo plant calender lots (D-82, DMO-040), today's included. Loaded on demand so other screens do not carry the analytics. */
+  demoLots: {
+    async load() {
+      const { analyse, loadCalenderData, productName } = await import('./demo/analytics');
+      const a = analyse(await loadCalenderData());
+      return a.allLots.map((l) => ({ id: l.id, workOrder: l.workOrder, productId: l.prod, productName: productName(l.prod), t0: l.t0, defect: l.defect, running: l.running }) as Row);
+    }
+  },
+  /** Improvement tasks of the demo plant (D-82, DMO-100): processing records shared in DB mode. */
+  demoTasks: {
+    stores: [demoTaskStore],
+    async load() {
+      return demoTaskStore.get().map((t) => ({ id: t.id, title: t.title, type: t.type, step: t.step, finished: !!t.finished, updated: t.updated }) as Row);
+    }
+  },
   downtime: {
     handles: ['start'],
     async load(ctx) {
@@ -226,5 +242,7 @@ export const refs: Record<string, (ctx: DatasetContext) => Promise<RefOption[]>>
   costGroups: async () => ['AX 기준선', '에너지', '인건비', '품질', '라인 손실', '제품 원가'].map((g) => ({ value: g, label: g })),
   lossCategories: async () => [['breakdown', LOSS_LABELS.breakdown], ['changeover', LOSS_LABELS.changeover]].map(([value, label]) => ({ value, label })),
   grades: async () => [['critical', '긴급'], ['warning', '주의'], ['info', '참고']].map(([value, label]) => ({ value, label })),
-  menuGroups: async () => menuConfig.groups.map((g) => ({ value: g.code, label: g.name }))
+  menuGroups: async () => menuConfig.groups.map((g) => ({ value: g.code, label: g.name })),
+  /** Sheet products of the demo plant calender line (D-82). */
+  demoProducts: async () => (demoPlant as unknown as { analytics: { products: { id: string; name: string }[] } }).analytics.products.map((p) => ({ value: p.id, label: p.name }))
 };

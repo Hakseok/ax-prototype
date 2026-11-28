@@ -173,6 +173,7 @@ npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API �
 | `versions`, `records.<데이터>` | 단가·기준정보 수정 (SET-020 등) | — |
 | `change-log`, `audit-log` | 변경 이력, 감사 기록 | `v_change_log`, `v_audit_log` |
 | `industry`, `hmi-screens` | 업종 템플릿(SET-010), 화면 디자이너 편집본·게시본(SET-080) | — |
+| `demo-recs`, `demo-findings`, `demo-tasks` | 시연 공장 개선 제안 판정(DMO-090), 원인 후보·권장 조건 판정(DMO-050·060), 개선 과제(DMO-100) (D-82) | — |
 
 - `app_state`: 묶음마다 덧씌우기 문서 1개(JSON)와 판 번호(`version`), 저장한 사용자(`saved_by`). `app_state_history`: 저장할 때마다 1행(초기화는 `body` NULL).
 - `v_processing_log`: 알림·정비 오더·클레임·AI 결과의 처리 이력을 한 표로 본다(대상, 시각, 사용자, 처리, 메모).
@@ -196,3 +197,18 @@ npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API �
 | 시나리오 | DMP-SC1 워밍롤 후단 온도 +7.5 ℃(13:40부터, 주의), DMP-SC2 냉각롤 온도 수집 중단(14:05부터, 미수신), DMP-SC3 CaCO3 B 계량 108 %(12:00부터, 주의), DMP-SC4 난연제 B 재고 300 kg 미만(참고) |
 | 판정 | `src/data/demoPlant.ts`: 온도 설정 편차 5 ℃ 초과 주의·10 ℃ 초과 긴급, 계량 설정의 105 % 초과 주의·110 % 초과 긴급, 혼련시간 설정+60초 초과 주의, 믹서 속도 설정의 90 % 미만 주의·80 % 미만 긴급(혼련 중), 재고 300 kg 미만 참고 |
 
+
+
+### 8.1 카렌다 1라인 통합 분석 데이터 (D-82)
+
+DMO-030~110이 쓰고, 4단계(AI 선제 조사·질의응답·태그 메타정보)가 이어서 쓰는 시연 공장 데이터다. 기준은 `config/demo-plant.json`의 `analytics`(제품 4종, 교대, 정지 사유, 전력 계통, 요금 시간대, 시연용 단가, 공정 태그 연결, 냉각롤 조건 변경 9/21 06:00).
+
+| 파일 | 내용 | 저장 |
+| --- | --- | --- |
+| `demo/cal1-lots.json` | 로트 192개(생산일 30일 + 오늘). id `CAL1-yymmdd-NN`, 작업지시, 제품, 시작·종료, 교대, 원료 로트·수분(QMS 수입검사), 생산 kg, 운전 분, 짧은 정지 횟수·분, 배치 수, 반바리 배치당 kWh, `params`(Historian 로트 평균 7개), `quality`(두께 편차 σ, 불량 유형 4종 %; 진행 중 로트는 null), `energy`(계통별 kWh, 시연용 전력 비용) | PostgreSQL `demo_lot`(params·quality·energy는 JSON 열) |
+| `demo/cal1-stops.json` | 정지 317건. MES 기록(규격 교체·원료 대기·설비 고장·품질 조정·계획 정비, 진행 중이면 end null)과 Historian 속도 신호로만 찾은 짧은 정지(source `Historian`, lotId) | PostgreSQL `demo_stop` |
+| `demo/cal1-process-5m.json` | 공정 태그 8개(`CAL1.CL01.ROLL2.TEMP.PV`, `CAL1.CR01.CENTER.TEMP.PV`, `CAL1.WD01.SPEED.PV`, `CAL1.BB01.TEMP.PV`, `CAL1.BB01.MIXTIME.PV`, `CAL1.MR01.FRONT.TEMP.PV`, `CAL1.WR01.FRONT.TEMP.PV`, `CAL1.WR01.REAR.TEMP.PV`)의 5분 평균 8,742칸, 정수 × 배율 10. 냉각롤은 14:05부터 null(미수신, DMP-SC2) | InfluxDB `ax_sensor` / `demo_process_5m`, 태그 `plant`·`tag` |
+| `demo/cal1-energy-15m.json` | 라인 전력 계통 5개(bb 반바리, heat 롤 가열, chill 칠러, drive 구동, base 공용)의 15분 평균 kW 2,914칸, 배율 10 | InfluxDB `ax_energy` / `demo_energy_15m`, 태그 `plant`·`circuit` |
+
+- 계산: `src/data/demo/analytics.ts`(로트 표, 일 집계, OEE·손실, η²·Pearson 요인 순위, 골든 로트, 기준선 OLS, 낭비, 제안 R1~R8, 현재 운전 조건), `src/data/demo/tasks.ts`(개선 과제). 분 단위 전력은 15분 평균을 펼쳐 쓰고, 로트 전력은 생성 시 분 단위로 적산한 값을 쓴다.
+- 처리 기록: `demo-recs`(제안 판정), `demo-findings`(원인 후보·권장 조건 판정), `demo-tasks`(개선 과제) — DB 모드 `app_state`.

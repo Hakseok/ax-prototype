@@ -57,6 +57,10 @@ DROP TABLE IF EXISTS "ai_result" CASCADE;
 
 DROP TABLE IF EXISTS "collector_status" CASCADE;
 
+DROP TABLE IF EXISTS "demo_lot" CASCADE;
+
+DROP TABLE IF EXISTS "demo_stop" CASCADE;
+
 DROP TABLE IF EXISTS "app_document" CASCADE;
 
 DROP TABLE IF EXISTS "ts_file" CASCADE;
@@ -469,6 +473,45 @@ CREATE TABLE "collector_status" (
 );
 
 COMMENT ON TABLE "collector_status" IS '수집기 상태. missing_from이 있으면 그 시각부터 미수신';
+
+CREATE TABLE "demo_lot" (
+  "seq" INTEGER NOT NULL,
+  "id" VARCHAR(32) NOT NULL,
+  "work_order" VARCHAR(32) NULL,
+  "product_id" VARCHAR(16) NULL,
+  "start_at" TIMESTAMP(0) NULL,
+  "end_at" TIMESTAMP(0) NULL,
+  "status" VARCHAR(10) NULL,
+  "shift" VARCHAR(4) NULL,
+  "material_lot" VARCHAR(32) NULL,
+  "moisture_pct" DOUBLE PRECISION NULL,
+  "kg" DOUBLE PRECISION NULL,
+  "run_min" INTEGER NULL,
+  "micro_stops" INTEGER NULL,
+  "micro_stop_min" INTEGER NULL,
+  "batches" DOUBLE PRECISION NULL,
+  "kwh_per_batch" DOUBLE PRECISION NULL,
+  "params" JSON NULL,
+  "quality" JSON NULL,
+  "energy" JSON NULL,
+  CONSTRAINT "pk_demo_lot" PRIMARY KEY ("id")
+);
+
+COMMENT ON TABLE "demo_lot" IS '시연 공장 카렌다 1라인 로트(D-82): MES 실적·QMS 검사·Historian 로트 평균·EMS 로트 전력. 진행 중 로트는 end_at·quality가 NULL';
+
+CREATE TABLE "demo_stop" (
+  "seq" INTEGER NOT NULL,
+  "id" VARCHAR(32) NOT NULL,
+  "start_at" TIMESTAMP(0) NULL,
+  "end_at" TIMESTAMP(0) NULL,
+  "reason" VARCHAR(16) NULL,
+  "planned" BOOLEAN NULL,
+  "source" VARCHAR(12) NULL,
+  "lot_id" VARCHAR(32) NULL,
+  CONSTRAINT "pk_demo_stop" PRIMARY KEY ("id")
+);
+
+COMMENT ON TABLE "demo_stop" IS '시연 공장 카렌다 1라인 정지(D-82): MES 비가동 기록과 Historian 속도 신호로만 찾은 짧은 정지(source). 진행 중이면 end_at NULL';
 
 CREATE TABLE "app_document" (
   "seq" INTEGER NOT NULL,

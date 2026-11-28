@@ -133,6 +133,7 @@ for (const file of files) {
   if (def.title !== entry.name) err(where, `title "${def.title}"이 메뉴명 "${entry.name}"과 다름`);
   if (entry.view && def.permission?.view !== entry.view) err(where, `permission.view ${def.permission?.view}이 menu.json(${entry.view})과 다름`);
   if (entry.phase === 'next') err(where, '다음 버전 화면에 정의 파일이 있음 (menu.json phase를 now로)');
+  if (def.screen && !def.exception) err(where, 'screen(src/screens 보조 화면)에는 exception(이유)이 필요함');
 
   walk(def, (k, v, w) => {
     if (k === 'dataSource' && typeof v === 'string' && !datasetNames.has(v)) err(where, `${w} "${v}"가 registry에 없음`);

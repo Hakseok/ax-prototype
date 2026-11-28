@@ -50,6 +50,12 @@ interface ChartProps {
   fill?: boolean;
   /** Vertical markers on categories, e.g. the moment an alert occurred. */
   markers?: { category: string; label: string }[];
+  /** Shaded category ranges (inclusive), e.g. short stops or a tariff period. Band token, never a status color. */
+  areas?: { from: string; to: string; label?: string }[];
+  /** Shaded value range, e.g. the recommended operating range. */
+  yBand?: { from: number; to: number; label?: string };
+  /** Draw a dot on every line point (sparse daily series). */
+  symbols?: boolean;
 }
 
 const colorOf = (c: string) =>
@@ -60,7 +66,7 @@ const thresholdColor = (level: ChartThreshold['level']) =>
 
 // All colors, sizes and fonts are read from tokens at build time,
 // and the option is rebuilt whenever the theme revision changes.
-export const buildOption = ({ categories, series, thresholds = [], unit, fractionDigits = 0, horizontal, zoom, markers = [] }: ChartProps): EChartsCoreOption => {
+export const buildOption = ({ categories, series, thresholds = [], unit, fractionDigits = 0, horizontal, zoom, markers = [], areas = [], yBand, symbols }: ChartProps): EChartsCoreOption => {
   const px = readTokenNumber;
   const text = readToken('color-text-secondary');
   const muted = readToken('color-text-tertiary');
@@ -164,7 +170,7 @@ export const buildOption = ({ categories, series, thresholds = [], unit, fractio
         data: s.data,
         stack: s.stack,
         connectNulls: false,
-        showSymbol: false,
+        showSymbol: !!symbols,
         symbolSize: px('status-mark'),
         barMaxWidth: px('space-xl') * 2,
         itemStyle: {
@@ -177,7 +183,19 @@ export const buildOption = ({ categories, series, thresholds = [], unit, fractio
         lineStyle: { color, width: lineW, type: s.dashed ? 'dashed' : 'solid' },
         emphasis: { focus: 'series' },
         z: s.color === 'actual' ? 3 : 2,
-        markLine: i === 0 && thresholdLines.length + markerLines.length ? { symbol: 'none', silent: true, data: [...thresholdLines, ...markerLines] } : undefined
+        markLine: i === 0 && thresholdLines.length + markerLines.length ? { symbol: 'none', silent: true, data: [...thresholdLines, ...markerLines] } : undefined,
+        markArea:
+          i === 0 && (areas.length || yBand)
+            ? {
+                silent: true,
+                itemStyle: { color: readToken('color-data-band') },
+                label: { color: text, fontFamily: font, fontSize: caption, position: 'insideTop' },
+                data: [
+                  ...areas.map((ar) => [{ xAxis: ar.from, name: ar.label ?? '' }, { xAxis: ar.to }]),
+                  ...(yBand ? [[{ yAxis: yBand.from, name: yBand.label ?? '' }, { yAxis: yBand.to }]] : [])
+                ]
+              }
+            : undefined
       };
     })
   };
@@ -285,13 +303,17 @@ interface ScatterChartProps {
   yDigits?: number;
   /** Shaded x range, e.g. the recommended condition. */
   band?: { from: number; to: number; label: string };
+  /** Reference line between two points, e.g. a regression baseline. */
+  line?: { from: [number, number]; to: [number, number]; label: string };
+  /** Horizontal reference line, e.g. the overall mean. */
+  hline?: { value: number; label: string };
   ariaLabel: string;
   fill?: boolean;
   onPick?: (id: string) => void;
 }
 
 /** Scatter of two variables (P11: process condition vs defect rate per lot). */
-export function ScatterChart({ groups, xName, yName, xDigits = 1, yDigits = 1, band, ariaLabel, fill, onPick }: ScatterChartProps) {
+export function ScatterChart({ groups, xName, yName, xDigits = 1, yDigits = 1, band, line, hline, ariaLabel, fill, onPick }: ScatterChartProps) {
   const { revision } = useTheme();
   const option = useMemo<EChartsCoreOption>(() => {
     const px = readTokenNumber;
@@ -335,12 +357,25 @@ export function ScatterChart({ groups, xName, yName, xDigits = 1, yDigits = 1, b
           markArea:
             i === 0 && band
               ? { silent: true, itemStyle: { color: readToken('color-data-band') }, label: { show: true, position: 'insideTop', color: readToken('color-text-secondary'), fontFamily: font, fontSize: caption }, data: [[{ xAxis: band.from, name: band.label }, { xAxis: band.to }]] }
+              : undefined,
+          markLine:
+            i === 0 && (line || hline)
+              ? {
+                  symbol: 'none',
+                  silent: true,
+                  lineStyle: { color: readToken('color-data-reference'), type: 'dashed', width: px('line-w') },
+                  label: { color: readToken('color-text-secondary'), fontFamily: font, fontSize: caption, position: 'insideEndTop' },
+                  data: [
+                    ...(line ? [[{ coord: line.from, name: line.label }, { coord: line.to }]] : []),
+                    ...(hline ? [{ yAxis: hline.value, name: hline.label, label: { formatter: hline.label } }] : [])
+                  ]
+                }
               : undefined
         };
       })
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, xName, yName, xDigits, yDigits, band, revision]);
+  }, [groups, xName, yName, xDigits, yDigits, band, line, hline, revision]);
   const host = useEChart(option);
   useEffect(() => {
     const el = host.current;
