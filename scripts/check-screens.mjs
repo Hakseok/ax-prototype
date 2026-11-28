@@ -133,6 +133,7 @@ for (const file of files) {
   if (def.title !== entry.name) err(where, `title "${def.title}"이 메뉴명 "${entry.name}"과 다름`);
   if (entry.view && def.permission?.view !== entry.view) err(where, `permission.view ${def.permission?.view}이 menu.json(${entry.view})과 다름`);
   if (entry.phase === 'next') err(where, '다음 버전 화면에 정의 파일이 있음 (menu.json phase를 now로)');
+  if (def.screen && !def.exception) err(where, 'screen(src/screens 보조 화면)에는 exception(이유)이 필요함');
 
   walk(def, (k, v, w) => {
     if (k === 'dataSource' && typeof v === 'string' && !datasetNames.has(v)) err(where, `${w} "${v}"가 registry에 없음`);
@@ -154,7 +155,7 @@ const customSrc = read('src/screens/registry.ts');
 const customIds = new Set([...customSrc.matchAll(/^ {2}'([A-Z]{3}-\d{3})':/gm)].map((m) => m[1]));
 for (const file of files) {
   const def = readJson(`config/screens/${file}`);
-  if (def.exception && !customIds.has(def.id)) err(`screens/${file}`, 'exception이 있으나 src/screens/registry.ts에 화면이 없음');
+  if (def.exception && !def.screen && !customIds.has(def.id)) err(`screens/${file}`, 'exception이 있으나 screen(모듈 이름)도 src/screens/registry.ts 등록도 없음');
   if (def.exception) customIds.delete(def.id);
 }
 for (const id of customIds) err('src/screens/registry.ts', `${id}의 정의 파일에 exception(이유)이 없음`);

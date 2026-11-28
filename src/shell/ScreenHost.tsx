@@ -1,4 +1,4 @@
-import { Suspense, type ComponentType } from 'react';
+import { Suspense, lazy, type ComponentType } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { Empty, Skeleton } from 'antd';
 import { terms } from '../config';
@@ -17,6 +17,8 @@ import { useIndustry } from '../data/industry';
 import './ScreenHost.css';
 
 const DATA_GROUPS = ['EXE', 'OPS', 'QUA', 'MNT', 'ENG'];
+// Screens a template cannot express (definition `screen` + `exception`, D-82), loaded on demand.
+const ExceptionScreen = lazy(() => import('../screens/ExceptionScreen'));
 
 export interface TemplateProps {
   entry: ScreenEntry;
@@ -56,7 +58,15 @@ export function ScreenHost() {
   // A template without data (D-09): data screens show its KPI set with 데이터 없음.
   if (!industry.hasData && DATA_GROUPS.includes(entry.group)) return <IndustryPreview key={entry.id} entry={entry} />;
   const def = screenDefs.get(entry.id);
-  // A screen the templates cannot draw (its definition says why in "exception").
+  // Screens the templates cannot draw (their definitions say why in "exception"):
+  // a named module under src/screens (definition key "screen") or a registered screen.
+  if (def && typeof def.screen === 'string') {
+    return (
+      <Suspense fallback={<Skeleton active />}>
+        <ExceptionScreen key={`${entry.id}|${app.siteSelection}`} entry={entry} def={def} badges={badges} />
+      </Suspense>
+    );
+  }
   const Custom = def?.exception ? customScreens[entry.id] : undefined;
   if (def && Custom) {
     return (

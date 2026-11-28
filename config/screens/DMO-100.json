@@ -1,0 +1,18 @@
+{
+  "id": "DMO-100",
+  "pattern": "P6",
+  "title": "개선 과제",
+  "permission": { "view": "조회" },
+  "badges": ["시연용", "가상 엔진"],
+  "dataSource": "demoTasks",
+  "mode": "append",
+  "screen": "demo/tasks",
+  "exception": "과정 3종(QC 스토리, 골든 배치, 에너지 검토)마다 7단계의 질문·보는 법·판단 기준·흔한 실수 안내, 분석 엔진 추천값, 단계별 차트와 결정 입력, 연습 문제, 분석 노트, A3 개선 보고서(PDF)가 있어 P6 템플릿의 입력 구역으로 표현할 수 없다. 단계 표시·이전·다음·입력 즉시 검증은 P6를 따른다(D-82).",
+  "sections": [
+    { "id": "quality", "title": "불량 줄이기 (QC 스토리 7단계)" },
+    { "id": "golden", "title": "최적 운전 조건 찾기 (골든 배치 7단계)" },
+    { "id": "energy", "title": "에너지 비용 줄이기 (에너지 검토 7단계)" }
+  ],
+  "actions": ["신규", "삭제", "이전", "다음", "추천값 적용", "완료", "내보내기"],
+  "note": "과제와 단계별 결정은 처리 기록(demo-tasks)으로 저장한다. DB 모드에서는 PostgreSQL app_state."
+}

@@ -1,0 +1,28 @@
+{
+  "id": "DMO-030",
+  "pattern": "P1",
+  "title": "통합 현황",
+  "permission": { "view": "조회" },
+  "badges": ["시연용", "가상 엔진"],
+  "screen": "demo/overview",
+  "exception": "지표 카드가 회사 지표 목록(src/data/metrics)이 아니라 시연 공장 카렌다 1라인의 통합 분석(src/data/demo/analytics.ts) 결과라 P1 템플릿의 지표·사업장 합산을 쓸 수 없다. P1의 구성(지표 카드 6개, 추이, 요약 목록, 아래 화면 링크)은 따른다(D-82).",
+  "kpis": [
+    { "id": "oee", "label": "설비종합효율(OEE)" },
+    { "id": "defectRate", "label": "불량률" },
+    { "id": "sec", "label": "에너지 원단위" },
+    { "id": "costT", "label": "톤당 에너지 비용" },
+    { "id": "loss", "label": "불량 손실(7일)" },
+    { "id": "opportunity", "label": "개선 기회(월 추정)" }
+  ],
+  "panels": [
+    { "id": "trend", "title": "일별 추이" },
+    { "id": "recs", "title": "개선 기회 상위" },
+    { "id": "live", "title": "지금 운전 조건 점검" },
+    { "id": "sources", "title": "데이터 연결 상태" }
+  ],
+  "links": [
+    { "label": "개선 제안", "to": "DMO-090" },
+    { "label": "로트 추적", "to": "DMO-040" }
+  ],
+  "note": "최근 7일(생산일)과 그 전 7일을 비교한다. 지금 운전 조건은 현재(14:30) 직전 5분 평균이며 수집 중단은 미수신으로 보인다."
+}

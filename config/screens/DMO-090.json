@@ -1,0 +1,12 @@
+{
+  "id": "DMO-090",
+  "pattern": "P9",
+  "title": "개선 제안",
+  "permission": { "view": "조회" },
+  "badges": ["시연용", "가상 엔진"],
+  "screen": "demo/recs",
+  "exception": "항목이 회사 AX 효과 원장이 아니라 분석 엔진의 개선 제안 R1~R8(근거·신뢰도·계산식·권장 조치·채택·보류·기각)이라 P9 템플릿의 원장 계산(src/data/roi)을 쓸 수 없다. 요약 카드·분류별 목록·근거 패널·확정/추정/잠재 구분은 P9를 따른다(D-82).",
+  "ledger": { "source": "src/data/demo/analytics.ts buildRecs", "classes": ["확정", "추정", "잠재"], "sum": "확정 + 추정 (잠재는 합계에 넣지 않음)" },
+  "actions": ["채택", "보류", "기각", "취소", "신규"],
+  "links": [{ "label": "개선 과제", "to": "DMO-100" }]
+}

@@ -11,6 +11,7 @@ import { buildEnergy } from './energy.mjs';
 import { buildEvents } from './events.mjs';
 import { buildDemoPlant } from './demo-plant.mjs';
 import { buildComm } from './comm.mjs';
+import { buildDemoAnalytics } from './demo-analytics.mjs';
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -24,6 +25,7 @@ const energy = buildEnergy(master, production);
 buildEvents(master, production);
 const demo = buildDemoPlant();
 const comm = buildComm(master);
+const demoAnalytics = buildDemoAnalytics();
 
 const quarters = [...new Set(production.lots.map((l) => quarterOf(Date.parse(l.date + 'T00:00Z'))))].sort();
 write('manifest.json', {
@@ -42,5 +44,5 @@ const files = writtenFiles();
 const size = files.reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0);
 console.log(
   `gen:data — 파일 ${files.length}개, ${(size / 1048576).toFixed(1)} MB · 교대 실적 ${production.shifts.length}행 · 로트 ${production.lots.length}개 · ` +
-  `비가동 사건 ${production.events.length}건 · 시연 공장 태그 ${demo.tags}개 × ${demo.minutes}분 · 통신 노드 ${comm.nodes}개·이벤트 ${comm.events}건 · 현재 ${iso(NOW)}`
+  `비가동 사건 ${production.events.length}건 · 시연 공장 태그 ${demo.tags}개 × ${demo.minutes}분 · 카렌다 로트 ${demoAnalytics.lots}개 · 정지 ${demoAnalytics.stops}건 · 통신 노드 ${comm.nodes}개·이벤트 ${comm.events}건 · 현재 ${iso(NOW)}`
 );

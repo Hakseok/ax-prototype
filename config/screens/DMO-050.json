@@ -1,0 +1,22 @@
+{
+  "id": "DMO-050",
+  "pattern": "P11",
+  "title": "품질 요인 분석",
+  "permission": { "view": "조회" },
+  "badges": ["시연용", "가상 엔진"],
+  "screen": "demo/factor",
+  "exception": "요인이 로트 단위의 공정 조건·원료·작업 조이고 영향도는 5구간 η²(비선형)와 Pearson r로 계산해 P11 템플릿의 불량·정상 로트 모델(QUA-020)과 다르다. P11의 구성(대상 선택, 후보 순위, 산점도, 근거, 채택·보류·기각)은 따른다(D-82).",
+  "filters": [
+    {
+      "field": "target", "label": "결과", "control": "select", "default": "defect", "required": true,
+      "options": [
+        { "value": "defect", "label": "불량률" }, { "value": "pThk", "label": "두께 불량" }, { "value": "pBub", "label": "기포 불량" },
+        { "value": "pSurf", "label": "표면 흠" }, { "value": "thk", "label": "두께 편차(σ)" }, { "value": "sec", "label": "에너지 원단위" }
+      ]
+    },
+    { "field": "product", "label": "제품", "control": "select", "options": "demoProducts", "help": "비우면 전체 제품" }
+  ],
+  "analysis": { "problemRule": "요인을 로트 분위수 5구간으로 나눠 결과의 분산 중 구간 차이로 설명되는 비율(η²)로 줄 세운다. 상관(r)은 직선 관계만 본다." },
+  "actions": ["조회", "채택", "보류", "기각", "내보내기"],
+  "links": [{ "label": "최적 운전 조건", "to": "DMO-060" }, { "label": "로트 추적", "to": "DMO-040" }]
+}
