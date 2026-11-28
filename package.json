@@ -40,16 +40,16 @@
     "antd": "^5.29.3",
     "dayjs": "^1.11.23",
     "echarts": "^6.1.0",
-    "mssql": "^12.7.14",
     "pdfmake": "^0.3.11",
+    "pg": "^8.23.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
     "@ibm/plex-sans-kr": "^1.1.0",
-    "@types/mssql": "^12.3.0",
     "@types/node": "^26.6.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",

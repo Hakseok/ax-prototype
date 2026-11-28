@@ -1,4 +1,4 @@
-// Relational schema for DB mode (docs/data-model.md 7, D-75). One spec drives the DDL, the seed
+// Relational schema for DB mode (docs/data-model.md 7, D-75, PostgreSQL since D-79). One spec drives the DDL, the seed
 // and the reader, so the three cannot drift. Every table keeps `seq`, the record's position in its
 // source document, so documents come back in the same order the generator wrote them.
 
@@ -215,52 +215,50 @@ export const tableByName = new Map(TABLES.map((t) => [t.table, t]));
 
 const sqlType = (c: Col): string => {
   switch (c.type) {
-    case 'str': return `NVARCHAR(${c.len ?? 100})`;
-    case 'text': return 'NVARCHAR(MAX)';
-    case 'int': return 'INT';
+    case 'str': return `VARCHAR(${c.len ?? 100})`;
+    case 'text': return 'TEXT';
+    case 'int': return 'INTEGER';
     case 'bigint': return 'BIGINT';
-    case 'float': return 'FLOAT';
-    case 'bool': return 'BIT';
+    case 'float': return 'DOUBLE PRECISION';
+    case 'bool': return 'BOOLEAN';
     case 'date': return 'DATE';
-    case 'datetime': return 'DATETIME2(0)';
-    case 'json': return 'NVARCHAR(MAX)';
+    case 'datetime': return 'TIMESTAMP(0)';
+    // JSON (not JSONB) keeps the key order the generator wrote, e.g. defect types in display order.
+    case 'json': return 'JSON';
   }
 };
 
 /** Physical columns of a spec column (a pair becomes two). */
-export const physical = (c: Col): { name: string; type: string; check?: string }[] =>
+export const physical = (c: Col): { name: string; type: string }[] =>
   c.pair
     ? [{ name: `${colName(c)}_min`, type: sqlType(c) }, { name: `${colName(c)}_max`, type: sqlType(c) }]
-    : [{ name: colName(c), type: sqlType(c), check: c.type === 'json' ? `ISJSON([${colName(c)}]) = 1` : undefined }];
+    : [{ name: colName(c), type: sqlType(c) }];
 
 const parentKey = (t: TableSpec) => t.cols.find((c) => c.pk);
+const q = (name: string) => `"${name}"`;
+const lit = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
 /** DDL for every table, children included. Re-running drops and recreates (demo seed only). */
 export function ddl(): string[] {
   const out: string[] = [];
-  const drop = (name: string) => out.push(`IF OBJECT_ID(N'dbo.${name}', N'U') IS NOT NULL DROP TABLE dbo.[${name}];`);
-  for (const t of TABLES) for (const ch of t.children ?? []) drop(ch.table);
-  for (const t of TABLES) drop(t.table);
+  for (const t of TABLES) for (const ch of t.children ?? []) out.push(`DROP TABLE IF EXISTS ${q(ch.table)};`);
+  for (const t of TABLES) out.push(`DROP TABLE IF EXISTS ${q(t.table)} CASCADE;`);
   for (const t of TABLES) {
     const pk = parentKey(t);
-    const lines = ['[seq] INT NOT NULL'];
-    for (const c of t.cols) {
-      for (const p of physical(c)) {
-        const nullable = c.pk ? 'NOT NULL' : 'NULL';
-        lines.push(`[${p.name}] ${p.type} ${nullable}${p.check ? ` CHECK (${p.check})` : ''}`);
-      }
-    }
-    lines.push(pk ? `CONSTRAINT [PK_${t.table}] PRIMARY KEY ([${colName(pk)}])` : `CONSTRAINT [PK_${t.table}] PRIMARY KEY ([seq])`);
-    out.push(`CREATE TABLE dbo.[${t.table}] (\n  ${lines.join(',\n  ')}\n);`);
-    out.push(`EXEC sp_addextendedproperty N'MS_Description', N'${t.note.replace(/'/g, "''")}', N'SCHEMA', N'dbo', N'TABLE', N'${t.table}';`);
-    if (t.index) out.push(`CREATE INDEX [IX_${t.table}_${t.index.join('_')}] ON dbo.[${t.table}] (${t.index.map((c) => `[${c}]`).join(', ')}, [seq]);`);
+    const lines = ['"seq" INTEGER NOT NULL'];
+    for (const c of t.cols) for (const p of physical(c)) lines.push(`${q(p.name)} ${p.type} ${c.pk ? 'NOT NULL' : 'NULL'}`);
+    lines.push(`CONSTRAINT ${q(`pk_${t.table}`)} PRIMARY KEY (${q(pk ? colName(pk) : 'seq')})`);
+    out.push(`CREATE TABLE ${q(t.table)} (\n  ${lines.join(',\n  ')}\n);`);
+    out.push(`COMMENT ON TABLE ${q(t.table)} IS ${lit(t.note)};`);
+    if (t.index) out.push(`CREATE INDEX ${q(`ix_${t.table}_${t.index.join('_')}`)} ON ${q(t.table)} (${t.index.map(q).join(', ')}, "seq");`);
     for (const ch of t.children ?? []) {
       if (!pk) throw new Error(`${t.table}: child list needs a primary key`);
-      const cols = [`[${t.table}_${colName(pk)}] ${physical(pk)[0].type} NOT NULL`, '[pos] INT NOT NULL'];
-      for (const c of ch.value ? [ch.value] : ch.cols ?? []) for (const p of physical(c)) cols.push(`[${p.name}] ${p.type} NULL`);
-      cols.push(`CONSTRAINT [PK_${ch.table}] PRIMARY KEY ([${t.table}_${colName(pk)}], [pos])`);
-      cols.push(`CONSTRAINT [FK_${ch.table}] FOREIGN KEY ([${t.table}_${colName(pk)}]) REFERENCES dbo.[${t.table}] ([${colName(pk)}])`);
-      out.push(`CREATE TABLE dbo.[${ch.table}] (\n  ${cols.join(',\n  ')}\n);`);
+      const fk = `${t.table}_${colName(pk)}`;
+      const cols = [`${q(fk)} ${physical(pk)[0].type} NOT NULL`, '"pos" INTEGER NOT NULL'];
+      for (const c of ch.value ? [ch.value] : ch.cols ?? []) for (const p of physical(c)) cols.push(`${q(p.name)} ${p.type} NULL`);
+      cols.push(`CONSTRAINT ${q(`pk_${ch.table}`)} PRIMARY KEY (${q(fk)}, "pos")`);
+      cols.push(`CONSTRAINT ${q(`fk_${ch.table}`)} FOREIGN KEY (${q(fk)}) REFERENCES ${q(t.table)} (${q(colName(pk))})`);
+      out.push(`CREATE TABLE ${q(ch.table)} (\n  ${cols.join(',\n  ')}\n);`);
     }
   }
   return out;

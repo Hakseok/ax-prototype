@@ -1,7 +1,7 @@
 // Overlay stores for edits made on screens (D-04). The base data stays unchanged; every screen
 // reads base data merged with these overlays.
 //   - File mode, and per-viewer conveniences (signed-in user, assistant history): browser storage.
-//   - DB mode, shared stores (D-77): SQL Server through the data API (/api/state), so every
+//   - DB mode, shared stores (D-77): PostgreSQL through the data API (/api/state), so every
 //     viewer sees the same processing records. Writes are optimistic: the screen updates at once,
 //     then the save goes out in order; a version conflict re-runs the updater on the newer value.
 import { useSyncExternalStore } from 'react';

@@ -2,119 +2,113 @@
 // designer drafts. The app keeps each record set as one overlay document (D-04), stored here with a
 // version for optimistic concurrency and a full history of every save. Views read the overlays as
 // tables, merged with the seeded records where there is one, so the current state can be queried in SQL.
-// OPENJSON keys come back in a binary collation, so the views cast them to the database collation.
-import type sql from 'mssql';
+// Also the AI assistant's question log (D-78). PostgreSQL since D-79.
+import { run, transaction, type Pool } from './sql.ts';
 
 export const STATE_KEY = /^[\w.-]{1,120}$/;
 
-const logCols = `[at] NVARCHAR(16) '$.at', [user_id] NVARCHAR(24) '$.userId', [action] NVARCHAR(40) '$.action', [note] NVARCHAR(MAX) '$.note'`;
+/** Local wall-clock text of a TIMESTAMP column, as the documents write it. */
+const hm = (col: string) => `to_char(${col}, 'YYYY-MM-DD"T"HH24:MI')`;
+/** Log entries [{at, userId, action, note}] of a JSON array. */
+const logOf = (arr: string) =>
+  `json_array_elements(${arr}) l(e)`;
+const logCols = `l.e->>'at' AS at, l.e->>'userId' AS user_id, l.e->>'action' AS action, l.e->>'note' AS note`;
+/** Entries of a JSON object member of app_state.body: (key, value). */
+const entries = (stateKey: string, path = '') =>
+  `(SELECT o.key, o.value FROM app_state s, json_each(s.body${path ? `->'${path}'` : ''}) o WHERE s.state_key = '${stateKey}')`;
 
 export const stateDdl = (): string[] => [
-  `IF OBJECT_ID(N'dbo.assistant_log', N'U') IS NOT NULL DROP TABLE dbo.[assistant_log];`,
-  `CREATE TABLE dbo.[assistant_log] (
-  [id] BIGINT IDENTITY(1, 1) NOT NULL,
-  [asked_at] DATETIME2(0) NOT NULL CONSTRAINT [DF_assistant_log_asked_at] DEFAULT SYSDATETIME(),
-  [user_id] NVARCHAR(24) NULL,
-  [site_ids] NVARCHAR(60) NULL,
-  [question] NVARCHAR(400) NOT NULL,
-  [route] NVARCHAR(12) NOT NULL,
-  [tools] NVARCHAR(MAX) NULL CHECK ([tools] IS NULL OR ISJSON([tools]) = 1),
-  [verified] BIT NULL,
-  [failures] NVARCHAR(MAX) NULL CHECK ([failures] IS NULL OR ISJSON([failures]) = 1),
-  [answer] NVARCHAR(MAX) NULL,
-  [model] NVARCHAR(60) NULL,
-  [ms_total] INT NULL,
-  [ms_llm] INT NULL,
-  CONSTRAINT [PK_assistant_log] PRIMARY KEY ([id])
+  `DROP TABLE IF EXISTS assistant_log;`,
+  `CREATE TABLE assistant_log (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  asked_at TIMESTAMP(0) NOT NULL DEFAULT LOCALTIMESTAMP(0),
+  user_id VARCHAR(24) NULL,
+  site_ids VARCHAR(60) NULL,
+  question VARCHAR(400) NOT NULL,
+  route VARCHAR(12) NOT NULL,
+  tools JSON NULL,
+  verified BOOLEAN NULL,
+  failures JSON NULL,
+  answer TEXT NULL,
+  model VARCHAR(60) NULL,
+  ms_total INTEGER NULL,
+  ms_llm INTEGER NULL
 );`,
-  `EXEC sp_addextendedproperty N'MS_Description', N'AI 도우미 질문 기록(D-78): 처리 경로(rule 규칙·llm 로컬 LLM·table 검증 실패로 표·guide 지원 범위 안내·scope 권한 거절·error), 호출한 도구와 인자, 응답 검증 결과, 응답 시간. asked_at은 실제 시각', N'SCHEMA', N'dbo', N'TABLE', N'assistant_log';`,
-  `IF OBJECT_ID(N'dbo.app_state_history', N'U') IS NOT NULL DROP TABLE dbo.[app_state_history];`,
-  `IF OBJECT_ID(N'dbo.app_state', N'U') IS NOT NULL DROP TABLE dbo.[app_state];`,
-  `CREATE TABLE dbo.[app_state] (
-  [state_key] NVARCHAR(120) NOT NULL,
-  [body] NVARCHAR(MAX) NOT NULL CHECK (ISJSON([body]) = 1),
-  [version] INT NOT NULL,
-  [saved_by] NVARCHAR(24) NULL,
-  [saved_at] DATETIME2(0) NOT NULL CONSTRAINT [DF_app_state_saved_at] DEFAULT SYSDATETIME(),
-  CONSTRAINT [PK_app_state] PRIMARY KEY ([state_key])
+  `COMMENT ON TABLE assistant_log IS 'AI 도우미 질문 기록(D-78): 처리 경로(rule 규칙·llm 로컬 LLM·table 검증 실패로 표·guide 지원 범위 안내·scope 권한 거절·error), 호출한 도구와 인자, 응답 검증 결과, 응답 시간. asked_at은 실제 시각';`,
+  `DROP TABLE IF EXISTS app_state_history;`,
+  `DROP TABLE IF EXISTS app_state CASCADE;`,
+  `CREATE TABLE app_state (
+  state_key VARCHAR(120) PRIMARY KEY,
+  body JSON NOT NULL,
+  version INTEGER NOT NULL,
+  saved_by VARCHAR(24) NULL,
+  saved_at TIMESTAMP(0) NOT NULL DEFAULT LOCALTIMESTAMP(0)
 );`,
-  `EXEC sp_addextendedproperty N'MS_Description', N'화면 처리 기록(덧씌우기 문서, D-77). saved_at은 실제 저장 시각, 기록 안의 시각은 시연 현재(D-12)', N'SCHEMA', N'dbo', N'TABLE', N'app_state';`,
-  `CREATE TABLE dbo.[app_state_history] (
-  [id] BIGINT IDENTITY(1, 1) NOT NULL,
-  [state_key] NVARCHAR(120) NOT NULL,
-  [version] INT NOT NULL,
-  [body] NVARCHAR(MAX) NULL,
-  [saved_by] NVARCHAR(24) NULL,
-  [saved_at] DATETIME2(0) NOT NULL CONSTRAINT [DF_app_state_history_saved_at] DEFAULT SYSDATETIME(),
-  CONSTRAINT [PK_app_state_history] PRIMARY KEY ([id])
+  `COMMENT ON TABLE app_state IS '화면 처리 기록(덧씌우기 문서, D-77). saved_at은 실제 저장 시각, 기록 안의 시각은 시연 현재(D-12)';`,
+  `CREATE TABLE app_state_history (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  state_key VARCHAR(120) NOT NULL,
+  version INTEGER NOT NULL,
+  body JSON NULL,
+  saved_by VARCHAR(24) NULL,
+  saved_at TIMESTAMP(0) NOT NULL DEFAULT LOCALTIMESTAMP(0)
 );`,
-  `EXEC sp_addextendedproperty N'MS_Description', N'화면 처리 기록의 저장 이력. body가 NULL이면 초기화', N'SCHEMA', N'dbo', N'TABLE', N'app_state_history';`,
-  `CREATE OR ALTER VIEW dbo.v_ai_decision AS
-SELECT d.[key] COLLATE DATABASE_DEFAULT AS ai_result_id, JSON_VALUE(d.value, '$.value') AS decision, JSON_VALUE(d.value, '$.reason') AS reason,
-       JSON_VALUE(d.value, '$.by') AS decided_by, JSON_VALUE(d.value, '$.at') AS decided_at
-FROM dbo.app_state s CROSS APPLY OPENJSON(s.body) d
-WHERE s.state_key = N'ai-decisions';`,
-  `CREATE OR ALTER VIEW dbo.v_alert_current AS
+  `COMMENT ON TABLE app_state_history IS '화면 처리 기록의 저장 이력. body가 NULL이면 초기화';`,
+  `CREATE OR REPLACE VIEW v_ai_decision AS
+SELECT d.key AS ai_result_id, d.value->>'value' AS decision, d.value->>'reason' AS reason,
+       d.value->>'by' AS decided_by, d.value->>'at' AS decided_at
+FROM ${entries('ai-decisions')} d;`,
+  `CREATE OR REPLACE VIEW v_alert_current AS
 SELECT a.id, a.site_id, a.line_id, a.grade, a.title, a.occurred_at,
-       COALESCE(JSON_VALUE(c.value, '$.state'), a.state) AS state,
-       COALESCE(JSON_VALUE(c.value, '$.assignee'), a.assignee) AS assignee,
-       COALESCE(JSON_VALUE(c.value, '$.ackAt'), CONVERT(NVARCHAR(16), a.ack_at, 126)) AS ack_at,
-       COALESCE(JSON_VALUE(c.value, '$.closedAt'), CONVERT(NVARCHAR(16), a.closed_at, 126)) AS closed_at,
-       CASE WHEN c.[key] IS NULL THEN 0 ELSE 1 END AS changed_on_screen
-FROM dbo.alert a
-LEFT JOIN (SELECT o.[key] COLLATE DATABASE_DEFAULT AS [key], o.value FROM dbo.app_state s CROSS APPLY OPENJSON(s.body) o WHERE s.state_key = N'alert-changes') c ON c.[key] = a.id;`,
-  `CREATE OR ALTER VIEW dbo.v_work_order_current AS
+       COALESCE(c.value->>'state', a.state) AS state,
+       COALESCE(c.value->>'assignee', a.assignee) AS assignee,
+       COALESCE(c.value->>'ackAt', ${hm('a.ack_at')}) AS ack_at,
+       COALESCE(c.value->>'closedAt', ${hm('a.closed_at')}) AS closed_at,
+       (c.key IS NOT NULL) AS changed_on_screen
+FROM alert a LEFT JOIN ${entries('alert-changes')} c ON c.key = a.id;`,
+  `CREATE OR REPLACE VIEW v_work_order_current AS
 SELECT w.id, w.site_id, w.line_id, w.equipment_id, w.wo_type, w.title,
-       COALESCE(JSON_VALUE(u.value, '$.stage'), w.stage) AS stage,
-       COALESCE(JSON_VALUE(u.value, '$.completedAt'), CONVERT(NVARCHAR(16), w.completed_at, 126)) AS completed_at,
-       w.ai_result_id, CASE WHEN u.[key] IS NULL THEN 0 ELSE 1 END AS changed_on_screen, 0 AS added_on_screen
-FROM dbo.work_order w
-LEFT JOIN (SELECT o.[key] COLLATE DATABASE_DEFAULT AS [key], o.value FROM dbo.app_state s CROSS APPLY OPENJSON(s.body, '$.updated') o WHERE s.state_key = N'work-orders') u ON u.[key] = w.id
+       COALESCE(u.value->>'stage', w.stage) AS stage,
+       COALESCE(u.value->>'completedAt', ${hm('w.completed_at')}) AS completed_at,
+       w.ai_result_id, (u.key IS NOT NULL) AS changed_on_screen, FALSE AS added_on_screen
+FROM work_order w LEFT JOIN ${entries('work-orders', 'updated')} u ON u.key = w.id
 UNION ALL
-SELECT a.id, a.site_id, a.line_id, a.equipment_id, a.wo_type, a.title, COALESCE(JSON_VALUE(u.value, '$.stage'), a.stage), a.completed_at,
-       a.ai_result_id, CASE WHEN u.[key] IS NULL THEN 0 ELSE 1 END, 1
-FROM dbo.app_state s
-CROSS APPLY OPENJSON(s.body, '$.added') WITH (id NVARCHAR(24) '$.id', site_id NVARCHAR(8) '$.siteId', line_id NVARCHAR(16) '$.lineId',
-  equipment_id NVARCHAR(24) '$.equipmentId', wo_type NVARCHAR(8) '$.type', title NVARCHAR(80) '$.title', stage NVARCHAR(16) '$.stage',
-  completed_at NVARCHAR(16) '$.completedAt', ai_result_id NVARCHAR(32) '$.aiResultId') a
-LEFT JOIN (SELECT o.[key] COLLATE DATABASE_DEFAULT AS [key], o.value FROM dbo.app_state s2 CROSS APPLY OPENJSON(s2.body, '$.updated') o WHERE s2.state_key = N'work-orders') u ON u.[key] = a.id
-WHERE s.state_key = N'work-orders';`,
-  `CREATE OR ALTER VIEW dbo.v_claim_current AS
+SELECT a.e->>'id', a.e->>'siteId', a.e->>'lineId', a.e->>'equipmentId', a.e->>'type', a.e->>'title',
+       COALESCE(u.value->>'stage', a.e->>'stage'), COALESCE(u.value->>'completedAt', a.e->>'completedAt'),
+       a.e->>'aiResultId', (u.key IS NOT NULL), TRUE
+FROM app_state s CROSS JOIN json_array_elements(s.body->'added') a(e)
+LEFT JOIN ${entries('work-orders', 'updated')} u ON u.key = a.e->>'id'
+WHERE s.state_key = 'work-orders';`,
+  `CREATE OR REPLACE VIEW v_claim_current AS
 SELECT c.id, c.site_id, c.customer_id, c.product_id, c.title, c.received_at,
-       COALESCE(JSON_VALUE(u.value, '$.stage'), c.stage) AS stage, CASE WHEN u.[key] IS NULL THEN 0 ELSE 1 END AS changed_on_screen
-FROM dbo.claim c
-LEFT JOIN (SELECT o.[key] COLLATE DATABASE_DEFAULT AS [key], o.value FROM dbo.app_state s CROSS APPLY OPENJSON(s.body, '$.updated') o WHERE s.state_key = N'claims') u ON u.[key] = c.id;`,
-  `CREATE OR ALTER VIEW dbo.v_processing_log AS
-SELECT N'알림' AS target_type, c.[key] COLLATE DATABASE_DEFAULT AS target_id, l.*
-FROM dbo.app_state s CROSS APPLY OPENJSON(s.body) c CROSS APPLY OPENJSON(c.value, '$.log') WITH (${logCols}) l
-WHERE s.state_key = N'alert-changes'
+       COALESCE(u.value->>'stage', c.stage) AS stage, (u.key IS NOT NULL) AS changed_on_screen
+FROM claim c LEFT JOIN ${entries('claims', 'updated')} u ON u.key = c.id;`,
+  `CREATE OR REPLACE VIEW v_processing_log AS
+SELECT '알림'::text AS target_type, c.key AS target_id, ${logCols}
+FROM ${entries('alert-changes')} c CROSS JOIN ${logOf("c.value->'log'")}
 UNION ALL
-SELECT N'정비 오더', u.[key] COLLATE DATABASE_DEFAULT, l.*
-FROM dbo.app_state s CROSS APPLY OPENJSON(s.body, '$.updated') u CROSS APPLY OPENJSON(u.value, '$.log') WITH (${logCols}) l
-WHERE s.state_key = N'work-orders'
+SELECT '정비 오더', u.key, ${logCols}
+FROM ${entries('work-orders', 'updated')} u CROSS JOIN ${logOf("u.value->'log'")}
 UNION ALL
-SELECT N'정비 오더', JSON_VALUE(a.value, '$.id'), l.*
-FROM dbo.app_state s CROSS APPLY OPENJSON(s.body, '$.added') a CROSS APPLY OPENJSON(a.value, '$.log') WITH (${logCols}) l
-WHERE s.state_key = N'work-orders'
+SELECT '정비 오더', a.e->>'id', ${logCols}
+FROM app_state s CROSS JOIN json_array_elements(s.body->'added') a(e) CROSS JOIN ${logOf("a.e->'log'")}
+WHERE s.state_key = 'work-orders'
 UNION ALL
-SELECT N'클레임', u.[key] COLLATE DATABASE_DEFAULT, l.*
-FROM dbo.app_state s CROSS APPLY OPENJSON(s.body, '$.updated') u CROSS APPLY OPENJSON(u.value, '$.log') WITH (${logCols}) l
-WHERE s.state_key = N'claims'
+SELECT '클레임', u.key, ${logCols}
+FROM ${entries('claims', 'updated')} u CROSS JOIN ${logOf("u.value->'log'")}
 UNION ALL
-SELECT N'AI 결과', d.[key] COLLATE DATABASE_DEFAULT, JSON_VALUE(d.value, '$.at'), JSON_VALUE(d.value, '$.by'), JSON_VALUE(d.value, '$.value'), JSON_VALUE(d.value, '$.reason')
-FROM dbo.app_state s CROSS APPLY OPENJSON(s.body) d
-WHERE s.state_key = N'ai-decisions';`,
-  `CREATE OR ALTER VIEW dbo.v_change_log AS
-SELECT e.* FROM dbo.app_state s
-CROSS APPLY OPENJSON(s.body) WITH (id NVARCHAR(40) '$.id', [at] NVARCHAR(16) '$.at', user_id NVARCHAR(24) '$.userId',
-  data_source NVARCHAR(60) '$.dataSource', target_id NVARCHAR(60) '$.targetId', field NVARCHAR(60) '$.field',
-  before_value NVARCHAR(MAX) '$.before', after_value NVARCHAR(MAX) '$.after') e
-WHERE s.state_key = N'change-log';`,
-  `CREATE OR ALTER VIEW dbo.v_audit_log AS
-SELECT e.* FROM dbo.app_state s
-CROSS APPLY OPENJSON(s.body) WITH (id NVARCHAR(40) '$.id', [at] NVARCHAR(16) '$.at', user_id NVARCHAR(24) '$.userId',
-  [action] NVARCHAR(10) '$.action', screen_id NVARCHAR(16) '$.screenId', [target] NVARCHAR(200) '$.target', detail NVARCHAR(MAX) '$.detail') e
-WHERE s.state_key = N'audit-log';`
+SELECT 'AI 결과', d.key, d.value->>'at', d.value->>'by', d.value->>'value', d.value->>'reason'
+FROM ${entries('ai-decisions')} d;`,
+  `CREATE OR REPLACE VIEW v_change_log AS
+SELECT e->>'id' AS id, e->>'at' AS at, e->>'userId' AS user_id, e->>'dataSource' AS data_source, e->>'targetId' AS target_id,
+       e->>'field' AS field, e->>'before' AS before_value, e->>'after' AS after_value
+FROM app_state s CROSS JOIN json_array_elements(s.body) x(e)
+WHERE s.state_key = 'change-log';`,
+  `CREATE OR REPLACE VIEW v_audit_log AS
+SELECT e->>'id' AS id, e->>'at' AS at, e->>'userId' AS user_id, e->>'action' AS action, e->>'screenId' AS screen_id,
+       e->>'target' AS target, e->>'detail' AS detail
+FROM app_state s CROSS JOIN json_array_elements(s.body) x(e)
+WHERE s.state_key = 'audit-log';`
 ];
 
 export interface StateRow {
@@ -123,43 +117,33 @@ export interface StateRow {
   version: number;
 }
 
-export async function readState(pool: sql.ConnectionPool): Promise<StateRow[]> {
-  const res = await pool.request().query('SELECT state_key, body, version FROM dbo.app_state ORDER BY state_key');
-  return (res.recordset as { state_key: string; body: string; version: number }[]).map((r) => ({
-    key: r.state_key,
-    value: JSON.parse(r.body),
-    version: r.version
-  }));
+export async function readState(pool: Pool): Promise<StateRow[]> {
+  const rows = await run<{ state_key: string; body: string; version: number }>(pool, 'SELECT state_key, body, version FROM app_state ORDER BY state_key');
+  return rows.map((r) => ({ key: r.state_key, value: JSON.parse(r.body), version: r.version }));
 }
 
 /** Save when the stored version is still `version`; otherwise return the newer row (conflict). */
-export async function writeState(pool: sql.ConnectionPool, key: string, value: unknown, version: number, userId: string | null) {
-  const res = await pool
-    .request()
-    .input('key', key)
-    .input('body', JSON.stringify(value))
-    .input('version', version)
-    .input('by', userId)
-    .query(`SET XACT_ABORT ON;
-BEGIN TRAN;
-DECLARE @cur INT = (SELECT version FROM dbo.app_state WITH (UPDLOCK, HOLDLOCK) WHERE state_key = @key);
-IF ISNULL(@cur, 0) <> @version
-BEGIN
-  SELECT CAST(0 AS BIT) AS ok, version, body FROM dbo.app_state WHERE state_key = @key;
-  ROLLBACK;
-END
-ELSE
-BEGIN
-  IF @cur IS NULL
-    INSERT dbo.app_state (state_key, body, version, saved_by) VALUES (@key, @body, 1, @by);
-  ELSE
-    UPDATE dbo.app_state SET body = @body, version = @version + 1, saved_by = @by, saved_at = SYSDATETIME() WHERE state_key = @key;
-  INSERT dbo.app_state_history (state_key, version, body, saved_by) VALUES (@key, @version + 1, @body, @by);
-  COMMIT;
-  SELECT CAST(1 AS BIT) AS ok, @version + 1 AS version, NULL AS body;
-END`);
-  const row = res.recordset[0] as { ok: boolean; version: number; body: string | null };
-  return row.ok ? { ok: true as const, version: row.version } : { ok: false as const, version: row.version, value: JSON.parse(row.body!) };
+export async function writeState(pool: Pool, key: string, value: unknown, version: number, userId: string | null) {
+  return transaction(pool, async (c) => {
+    const [cur] = await run<{ version: number; body: string }>(c, 'SELECT version, body FROM app_state WHERE state_key = @key FOR UPDATE', { key });
+    const conflict = (row?: { version: number; body: string }) =>
+      ({ ok: false as const, version: row?.version ?? 0, value: row ? JSON.parse(row.body) : null });
+    if ((cur?.version ?? 0) !== version) return conflict(cur);
+    const body = JSON.stringify(value);
+    const next = version + 1;
+    if (cur) {
+      await run(c, 'UPDATE app_state SET body = @body, version = @next, saved_by = @by, saved_at = LOCALTIMESTAMP(0) WHERE state_key = @key', { key, body, next, by: userId });
+    } else {
+      // Two first saves of a new key at once: the second finds the row and reports a conflict.
+      const inserted = await run(c, 'INSERT INTO app_state (state_key, body, version, saved_by) VALUES (@key, @body, 1, @by) ON CONFLICT (state_key) DO NOTHING RETURNING version', { key, body, by: userId });
+      if (!inserted.length) {
+        const [now] = await run<{ version: number; body: string }>(c, 'SELECT version, body FROM app_state WHERE state_key = @key', { key });
+        return conflict(now);
+      }
+    }
+    await run(c, 'INSERT INTO app_state_history (state_key, version, body, saved_by) VALUES (@key, @next, @body, @by)', { key, next, body, by: userId });
+    return { ok: true as const, version: next };
+  });
 }
 
 export interface AssistantLog {
@@ -178,31 +162,32 @@ export interface AssistantLog {
 
 const ROUTES = new Set(['rule', 'llm', 'table', 'guide', 'scope', 'error']);
 
-export async function writeAssistantLog(pool: sql.ConnectionPool, l: AssistantLog) {
+export async function writeAssistantLog(pool: Pool, l: AssistantLog) {
   if (!ROUTES.has(l.route) || typeof l.question !== 'string' || !l.question.trim()) throw new Error('잘못된 기록입니다');
-  await pool
-    .request()
-    .input('user', l.userId)
-    .input('sites', (l.siteIds ?? []).join(',').slice(0, 60))
-    .input('q', l.question.slice(0, 400))
-    .input('route', l.route)
-    .input('tools', l.tools === undefined || l.tools === null ? null : JSON.stringify(l.tools))
-    .input('verified', l.verified)
-    .input('failures', JSON.stringify(l.failures ?? []))
-    .input('answer', l.answer ?? null)
-    .input('model', l.model)
-    .input('total', l.msTotal)
-    .input('llm', l.msLlm)
-    .query(`INSERT dbo.assistant_log (user_id, site_ids, question, route, tools, verified, failures, answer, model, ms_total, ms_llm)
-VALUES (@user, @sites, @q, @route, @tools, @verified, @failures, @answer, @model, @total, @llm);`);
+  await run(
+    pool,
+    `INSERT INTO assistant_log (user_id, site_ids, question, route, tools, verified, failures, answer, model, ms_total, ms_llm)
+VALUES (@user, @sites, @q, @route, @tools, @verified, @failures, @answer, @model, @total, @llm)`,
+    {
+      user: l.userId,
+      sites: (l.siteIds ?? []).join(',').slice(0, 60),
+      q: l.question.slice(0, 400),
+      route: l.route,
+      tools: l.tools === undefined || l.tools === null ? null : JSON.stringify(l.tools),
+      verified: l.verified,
+      failures: JSON.stringify(l.failures ?? []),
+      answer: l.answer ?? null,
+      model: l.model,
+      total: l.msTotal,
+      llm: l.msLlm
+    }
+  );
 }
 
 /** Reset one record set (the screen's 초기화); the history keeps a NULL row. */
-export async function deleteState(pool: sql.ConnectionPool, key: string, userId: string | null) {
-  await pool.request().input('key', key).input('by', userId).query(`SET XACT_ABORT ON;
-BEGIN TRAN;
-DECLARE @cur INT = (SELECT version FROM dbo.app_state WITH (UPDLOCK, HOLDLOCK) WHERE state_key = @key);
-DELETE dbo.app_state WHERE state_key = @key;
-IF @cur IS NOT NULL INSERT dbo.app_state_history (state_key, version, body, saved_by) VALUES (@key, 0, NULL, @by);
-COMMIT;`);
+export async function deleteState(pool: Pool, key: string, userId: string | null) {
+  await transaction(pool, async (c) => {
+    const [cur] = await run(c, 'DELETE FROM app_state WHERE state_key = @key RETURNING version', { key });
+    if (cur) await run(c, 'INSERT INTO app_state_history (state_key, version, body, saved_by) VALUES (@key, 0, NULL, @by)', { key, by: userId });
+  });
 }

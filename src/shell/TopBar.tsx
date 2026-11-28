@@ -106,7 +106,7 @@ export function TopBar({ onOpenAlerts, onOpenAssistant }: { onOpenAlerts: () => 
       <span className="topbar__spacer" />
       <AskBox onAsk={(q) => (askAssistant(q, app.selectedSiteIds), onOpenAssistant())} />
       <span className="topbar__spacer" />
-      <span className="topbar__tag" title={DATA_MODE === 'db' ? 'SQL Server·InfluxDB에서 읽는 중' : undefined}>
+      <span className="topbar__tag" title={DATA_MODE === 'db' ? 'PostgreSQL·InfluxDB에서 읽는 중' : undefined}>
         {terms.badges.virtualData}
         {DATA_MODE === 'db' && <span className="topbar__mode">&nbsp;· {terms.badges.dbMode}</span>}
       </span>

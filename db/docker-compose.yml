@@ -1,17 +1,18 @@
-# Demo databases for DB mode (docs/decisions.md D-75). Local demo only: the passwords and token
-# below are demo values, not secrets. Change them for any customer installation.
+# Local demo databases for DB mode (docs/decisions.md D-75, D-79). Local demo only: the password
+# and token below are demo values, not secrets. On the shared server (docs/deploy.md) PostgreSQL
+# already runs; only InfluxDB comes from here (docker compose up -d influxdb).
 name: ax-prototype
 services:
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2025-latest
+  postgres:
+    image: mirror.gcr.io/library/postgres:16
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: ${AX_SQL_PASSWORD:-AxDemo!2026}
+      POSTGRES_USER: ax_app
+      POSTGRES_PASSWORD: ${AX_PG_PASSWORD:-AxDemo!2026}
+      POSTGRES_DB: ax_demo
     ports:
-      - "1433:1433"
+      - "5432:5432"
     volumes:
-      - sqlserver-data:/var/opt/mssql
+      - postgres-data:/var/lib/postgresql/data
   influxdb:
     image: mirror.gcr.io/library/influxdb:2.7
     environment:
@@ -26,5 +27,5 @@ services:
     volumes:
       - influxdb-data:/var/lib/influxdb2
 volumes:
-  sqlserver-data:
+  postgres-data:
   influxdb-data:

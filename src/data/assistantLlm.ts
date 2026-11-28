@@ -225,7 +225,7 @@ export async function askLlm(question: string, ctx: ToolContext, model: string, 
   }
 }
 
-/** Record the question in SQL Server (assistant_log). Failures are ignored: the answer matters more. */
+/** Record the question in PostgreSQL (assistant_log). Failures are ignored: the answer matters more. */
 export function logQuestion(entry: { userId: string; siteIds: string[]; question: string; route: string; answer: string; calls?: unknown; check?: { passed: boolean; failures: string[] }; model?: string; ms?: { total: number; llm: number } }) {
   if (DATA_MODE !== 'db') return;
   void fetch(api('assistant/log'), {

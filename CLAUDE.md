@@ -25,7 +25,7 @@
 
 - Vite + React + TypeScript, Ant Design 5, Apache ECharts, AG Grid Community, React Router(해시 라우팅), PDF는 pdfmake
 - 가상 데이터는 스크립트로 한 번 생성해 `public/mock/`에 JSON으로 둔다. 빌드는 상대 경로(`base: './'`)로 만든다.
-- DB 모드(기본, decisions.md D-75): `npm run db:seed`가 같은 데이터를 SQL Server 2025(기록·기준정보)와 InfluxDB 2.7(시계열)에 넣고, Node.js 데이터 API(`server/`)가 파일과 같은 문서로 돌려준다. 파일 모드(`dev:file`, `build`, `build:artifact`)는 테스트와 공개 링크용으로 유지한다. 화면과 계산 함수는 모드를 모른다. 화면 처리 기록도 DB 모드에서는 SQL Server(`app_state`)에 저장한다(D-77).
+- DB 모드(기본, decisions.md D-75, D-79): `npm run db:seed`가 같은 데이터를 PostgreSQL(기록·기준정보, 스키마 `ax`)와 InfluxDB 2.7(시계열)에 넣고, Node.js 데이터 API(`server/`)가 파일과 같은 문서로 돌려준다. 파일 모드(`dev:file`, `build`, `build:artifact`)는 테스트와 공개 링크용으로 유지한다. 화면과 계산 함수는 모드를 모른다. 화면 처리 기록도 DB 모드에서는 PostgreSQL(`app_state`)에 저장한다(D-77).
 - AI 도우미(D-78): DB 모드에서 규칙 해석기가 모르는 질문은 같은 PC의 Ollama(`qwen3:4b-instruct`)가 도구(`src/data/assistantTools.ts`)를 골라 답한다. 숫자는 도구 결과에서만 나오고 응답 검증을 통과한 문장만 보인다. 설계는 `docs/ai-assistant-onprem.md`.
 - 화면 기준은 1920×1080. EXE-010(경영 현황)과 COM-020(알림 상세)은 휴대폰 폭까지 대응한다.
 
@@ -34,7 +34,7 @@
 - 허용: MIT, Apache-2.0, BSD, ISC, BlueOak-1.0.0, Zlib, 글꼴은 OFL (BlueOak·Zlib은 PDF 보고서 의존 패키지 때문에 2026-10-17 추가, decisions.md D-46)
 - 금지: GPL·AGPL 계열, AG Grid Enterprise 기능(행 그룹핑, 피벗, 엑셀 내보내기, 트리 데이터, 마스터/디테일), 그 밖의 상용 라이선스
 - 패키지를 추가할 때마다 라이선스를 확인하고 `npm run check:licenses`가 통과해야 한다.
-- DB 서버는 패키지가 아니라 설치 소프트웨어다: InfluxDB 2 OSS(MIT), SQL Server Developer 판(시연·시험 무료, 고객사 운영은 고객사 라이선스). D-75
+- DB 서버는 패키지가 아니라 설치 소프트웨어다: PostgreSQL(PostgreSQL License, BSD 계열), InfluxDB 2 OSS(MIT). D-79
 - 언어 모델 가중치도 위 허용 라이선스만 쓴다: Ollama(MIT), Qwen3(Apache-2.0). Llama·Gemma·EXAONE 등 자체 라이선스 모델은 쓰지 않는다. D-78
 - 표 내보내기는 CSV, 보고서는 PDF로 한다.
 
@@ -60,7 +60,7 @@ src/
 config/         menu.json, company.json, industry-templates.json, terms.json, screens/
 scripts/        gen-data, check-tokens, check-screens, check-licenses, build-artifact
 server/         DB 모드 데이터 API(Node.js): db/schema.ts(테이블 정의 단일 출처), documents.ts(경로↔저장소), seed, verify
-db/             docker-compose.yml(SQL Server·InfluxDB), sqlserver/schema.sql(생성된 DDL)
+db/             docker-compose.yml(PostgreSQL·InfluxDB, 로컬용), postgres/schema.sql(생성된 DDL)
 ```
 
 ## 데이터 규칙

@@ -3,12 +3,17 @@ const env = (name: string, fallback: string) => process.env[name] ?? fallback;
 
 export const config = {
   port: Number(env('AX_API_PORT', '8787')),
-  sql: {
-    server: env('AX_SQL_HOST', 'localhost'),
-    port: Number(env('AX_SQL_PORT', '1433')),
-    user: env('AX_SQL_USER', 'sa'),
-    password: env('AX_SQL_PASSWORD', 'AxDemo!2026'),
-    database: env('AX_SQL_DATABASE', 'ax_demo')
+  /** PostgreSQL (D-79): records, master data, processing records. Shared server, own database and schema. */
+  pg: {
+    host: env('AX_PG_HOST', 'localhost'),
+    port: Number(env('AX_PG_PORT', '5432')),
+    user: env('AX_PG_USER', 'ax_app'),
+    password: env('AX_PG_PASSWORD', 'AxDemo!2026'),
+    database: env('AX_PG_DATABASE', 'ax_demo'),
+    /** All ax-prototype tables live in this schema, so a shared server keeps them apart. */
+    schema: env('AX_PG_SCHEMA', 'ax'),
+    /** Maintenance database used only to create `database` when it does not exist yet. */
+    adminDatabase: env('AX_PG_ADMIN_DATABASE', 'postgres')
   },
   influx: {
     url: env('AX_INFLUX_URL', 'http://localhost:8086'),

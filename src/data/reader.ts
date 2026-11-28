@@ -1,5 +1,5 @@
 // Loads the data documents. File mode fetches public/mock JSON; DB mode (D-75) fetches the same
-// documents from the data API, which rebuilds them from SQL Server and InfluxDB. Tests swap in a
+// documents from the data API, which rebuilds them from PostgreSQL and InfluxDB. Tests swap in a
 // file reader.
 
 export type JsonReader = (path: string) => Promise<unknown>;

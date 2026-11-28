@@ -110,14 +110,14 @@ QUA-030(클레임·로트 추적)의 처리 단계는 유지하고 확장성(원
 
 | 모드 | 데이터 위치 | 실행 | 쓰는 곳 |
 | --- | --- | --- | --- |
-| DB 모드(기본) | SQL Server 2025(기록·기준정보), InfluxDB 2.7(시계열) | `npm run dev`, `npm run serve:db` | 시연 PC, 고객사 설치 시연 |
+| DB 모드(기본) | PostgreSQL(기록·기준정보, 스키마 `ax`), InfluxDB 2.7(시계열) | `npm run dev`, `npm run serve:db` | 시연 PC, 고객사 설치 시연 |
 | 파일 모드 | `public/mock/*.json` | `npm run dev:file`, `npm run build`, `npm run build:artifact` | 테스트, 공개 링크(아티팩트) |
 
 흐름: `npm run gen:data`(고정 시드, `public/mock`) → `npm run db:seed`(두 DB에 적재) → 데이터 API(`npm run api`, Node.js) → 브라우저. API의 `GET /api/data/<경로>`는 파일 모드의 `mock/<경로>`와 같은 문서를 DB에서 다시 만들어 돌려준다. `npm run db:verify`가 55개 문서 전부를 원본과 값·순서까지 비교한다.
 
-### 7.1 SQL Server (데이터베이스 `ax_demo`, 정렬 Korean_100_CI_AS)
+### 7.1 PostgreSQL (데이터베이스 `ax_demo`, 스키마 `ax`, D-79)
 
-테이블 정의는 `server/db/schema.ts` 하나에서 DDL·적재·조회를 모두 만든다. 검토용 DDL은 `npm run db:ddl`이 `db/sqlserver/schema.sql`로 쓴다.
+테이블 정의는 `server/db/schema.ts` 하나에서 DDL·적재·조회를 모두 만든다. 검토용 DDL은 `npm run db:ddl`이 `db/postgres/schema.sql`로 쓴다. 연결은 `search_path=ax`로 열어 같은 서버의 다른 시스템(DSTD 등) 테이블과 섞이지 않는다.
 
 | 구분 | 테이블 |
 | --- | --- |
@@ -128,8 +128,8 @@ QUA-030(클레임·로트 추적)의 처리 단계는 유지하고 확장성(원
 | 시계열 목록 | `ts_file`(측정값·시작 시각·간격·길이), `ts_series`(태그 조합·배율) |
 
 - 모든 테이블에 `seq`(원본 순서)를 둔다. 목록 안의 목록(사업장 권한, 처리 이력 등)은 자식 테이블(`<부모>_<키>`, `pos`)이다.
-- 공정·업종마다 항목이 다른 값(로트 `params`·`defects`, 교대 실적 `defects`, AI 판정 `decision`)은 JSON 열(`ISJSON` 검사)로 둔다.
-- 시각은 사업장 현지 시각(KST)을 `DATETIME2(0)`로, 날짜는 `DATE`로 둔다. 금액은 `BIGINT`.
+- 공정·업종마다 항목이 다른 값(로트 `params`·`defects`, 교대 실적 `defects`, AI 판정 `decision`)은 `JSON` 열로 둔다(키 순서를 지키려고 `JSONB`가 아닌 `JSON`).
+- 시각은 사업장 현지 시각(KST)을 `TIMESTAMP(0)`로, 날짜는 `DATE`로 둔다. 금액은 `BIGINT`.
 
 ### 7.2 InfluxDB 2.7 (조직 `ax-demo`)
 
@@ -148,7 +148,7 @@ QUA-030(클레임·로트 추적)의 처리 단계는 유지하고 확장성(원
 ### 7.3 실행
 
 ```
-npm run db:up       # SQL Server 2025(Developer), InfluxDB 2.7 컨테이너 (db/docker-compose.yml)
+npm run db:up       # 로컬 PostgreSQL 16, InfluxDB 2.7 컨테이너 (db/docker-compose.yml). 공용 서버는 docs/deploy.md
 npm run db:seed     # 표·버킷을 지우고 다시 적재 (약 10초)
 npm run db:verify   # DB에서 다시 만든 문서 = 생성 파일 확인
 npm run db:reset-state  # 화면 처리 기록만 초기화
@@ -157,12 +157,12 @@ npm run dev         # 화면 :5174 (DB 모드, /api는 API로 전달)
 npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API 서버 한 곳(:8787)에서 화면까지 제공
 ```
 
-- 연결 값은 `server/config.ts`의 기본값(시연용 값)을 쓰고 환경 변수 `AX_SQL_*`, `AX_INFLUX_*`, `AX_API_PORT`로 바꾼다. 고객사 설치에서는 반드시 바꾼다.
+- 연결 값은 `server/config.ts`의 기본값(시연용 값)을 쓰고 환경 변수 `AX_PG_*`, `AX_INFLUX_*`, `AX_API_PORT`로 바꾼다. 고객사 설치에서는 반드시 바꾼다.
 - DB나 API가 내려가 있으면 화면은 빈 화면 대신 "데이터베이스에서 기준정보를 읽지 못했습니다"와 원인, 조회 버튼을 보인다. 상단 바에는 "가상 데이터 · DB 연동"을 표시한다.
 
 ### 7.4 화면 처리 기록 (D-77)
 
-화면에서 처리한 기록은 DB 모드에서 SQL Server에 저장되어 모든 사용자·브라우저가 같은 상태를 본다. 파일 모드에서는 지금처럼 브라우저 저장소다.
+화면에서 처리한 기록은 DB 모드에서 PostgreSQL에 저장되어 모든 사용자·브라우저가 같은 상태를 본다. 파일 모드에서는 지금처럼 브라우저 저장소다.
 
 | 처리 기록 묶음(`state_key`) | 화면 | 조회용 뷰 |
 | --- | --- | --- |

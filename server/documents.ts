@@ -1,11 +1,10 @@
 // Document catalog: maps each data path the app reads (src/data/loaders.ts) to its storage and back.
-// Records live in SQL Server tables (db/schema.ts), time series in InfluxDB. The API rebuilds the
+// Records live in PostgreSQL tables (db/schema.ts), time series in InfluxDB. The API rebuilds the
 // exact document the generator wrote, so the screens and the calculation functions do not change.
-import type sql from 'mssql';
 import { config } from './config.ts';
 import { readPoints, type Point } from './db/influx.ts';
 import { tableByName, type TableSpec } from './db/schema.ts';
-import { selectRecords } from './db/sql.ts';
+import { run, selectRecords, type Pool } from './db/sql.ts';
 
 type Json = Record<string, unknown>;
 
@@ -29,7 +28,7 @@ interface RecordDoc {
   columnar?: boolean;
 }
 
-const bySite = (m: RegExpMatchArray) => ({ sql: '[site_id] = @site', params: { site: m[1] } });
+const bySite = (m: RegExpMatchArray) => ({ sql: '"site_id" = @site', params: { site: m[1] } });
 
 const quarterRange = (year: number, q: number) => {
   const from = `${year}-${String((q - 1) * 3 + 1).padStart(2, '0')}-01`;
@@ -56,7 +55,7 @@ const RECORD_DOCS: RecordDoc[] = [
     table: 'lot',
     where: (m) => {
       const { from, to } = quarterRange(Number(m[2]), Number(m[3]));
-      return { sql: '[site_id] = @site AND [work_date] >= @from AND [work_date] < @to', params: { site: m[1], from, to } };
+      return { sql: '"site_id" = @site AND "work_date" >= @from::date AND "work_date" < @to::date', params: { site: m[1], from, to } };
     }
   },
   { kind: 'records', pattern: /^maintenance\/work-orders\.json$/, table: 'work_order' },
@@ -133,13 +132,13 @@ export function* seriesPoints(def: SeriesDoc, doc: Json): Generator<Point> {
 
 export class NotFound extends Error {}
 
-const readWhole = async (pool: sql.ConnectionPool, path: string) => {
-  const res = await pool.request().input('path', path).query('SELECT body FROM dbo.app_document WHERE path = @path');
-  if (!res.recordset.length) throw new NotFound(path);
-  return JSON.parse(res.recordset[0].body as string) as Json;
+const readWhole = async (pool: Pool, path: string) => {
+  const [row] = await run<{ body: string }>(pool, 'SELECT body FROM app_document WHERE path = @path', { path });
+  if (!row) throw new NotFound(path);
+  return JSON.parse(row.body) as Json;
 };
 
-async function readRecords(pool: sql.ConnectionPool, def: RecordDoc, path: string, m: RegExpMatchArray) {
+async function readRecords(pool: Pool, def: RecordDoc, path: string, m: RegExpMatchArray) {
   const w = def.where?.(m);
   const records = await selectRecords(pool, table(def.table), w?.sql, w?.params);
   if (def.columnar) {
@@ -151,20 +150,21 @@ async function readRecords(pool: sql.ConnectionPool, def: RecordDoc, path: strin
   return records;
 }
 
-async function readSeries(pool: sql.ConnectionPool, def: SeriesDoc, path: string) {
-  const file = await pool.request().input('path', path).query('SELECT * FROM dbo.ts_file WHERE path = @path');
-  if (!file.recordset.length) throw new NotFound(path);
-  const f = file.recordset[0] as { header: string; from_at: Date; slot_count: number; step_min: number; scope: string };
+async function readSeries(pool: Pool, def: SeriesDoc, path: string) {
+  const [f] = await run<{ header: string; from_at: string; slot_count: number; step_min: number; scope: string }>(
+    pool, 'SELECT * FROM ts_file WHERE path = @path', { path });
+  if (!f) throw new NotFound(path);
   const header = JSON.parse(f.header) as Json;
-  const series = await pool.request().input('path', path).query('SELECT series_key, scale FROM dbo.ts_series WHERE path = @path ORDER BY seq');
+  const series = await run<{ series_key: string; scale: number }>(pool, 'SELECT series_key, scale FROM ts_series WHERE path = @path ORDER BY seq', { path });
   const length = f.slot_count;
   const out: Record<string, (number | null)[]> = {};
   const scales = new Map<string, number>();
-  for (const s of series.recordset as { series_key: string; scale: number }[]) {
+  for (const s of series) {
     out[s.series_key] = new Array(length).fill(null);
     scales.set(s.series_key, s.scale);
   }
-  const start = localToEpoch(f.from_at.toISOString().slice(0, 16));
+  // TIMESTAMP text "YYYY-MM-DD HH:mm:ss" → "YYYY-MM-DDTHH:mm".
+  const start = localToEpoch(f.from_at.slice(0, 16).replace(' ', 'T'));
   const step = f.step_min * 60;
   const rows = await readPoints(def.bucket, def.measurement, def.scopeTag, f.scope, def.keyTags, start, start + length * step);
   for (const r of rows) {
@@ -178,7 +178,7 @@ async function readSeries(pool: sql.ConnectionPool, def: SeriesDoc, path: string
 }
 
 /** Rebuild one data document from the databases. */
-export async function readDocument(pool: sql.ConnectionPool, path: string): Promise<unknown> {
+export async function readDocument(pool: Pool, path: string): Promise<unknown> {
   for (const def of RECORD_DOCS) {
     const m = path.match(def.pattern);
     if (m) return readRecords(pool, def, path, m);

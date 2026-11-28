@@ -1,9 +1,9 @@
 // npm run api — data API for DB mode (D-75). GET /api/data/<path> returns the document the app
-// would read from public/mock/<path>, rebuilt from SQL Server and InfluxDB. /api/state keeps the
+// would read from public/mock/<path>, rebuilt from PostgreSQL and InfluxDB. /api/state keeps the
 // processing records made on screens (D-77): GET all, PUT one with its version (stale version →
 // ok false with the newer value), DELETE one.
 // /api/llm relays the AI assistant to the local language model and /api/assistant/log records each
-// question (D-78). GET /api/health reports both databases and the model. With dist-db/ present
+// question (D-78). GET /api/health reports PostgreSQL, InfluxDB and the model. With dist-db/ present
 // (npm run build:db) it also serves the app on the same port.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -79,11 +79,11 @@ async function handleState(req: http.IncomingMessage, res: http.ServerResponse, 
 }
 
 async function health() {
-  const sqlServer = await db()
-    .then((p) => p.request().query('SELECT 1 AS ok'))
+  const postgres = await db()
+    .query('SELECT 1 AS ok')
     .then(() => true)
     .catch(() => false);
-  return { mode: 'db', sqlServer, influxdb: await influxHealth(), llm: await llmStatus() };
+  return { mode: 'db', postgres, influxdb: await influxHealth(), llm: await llmStatus() };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -108,7 +108,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return json(req, res, 405, { error: '읽기 전용 경로입니다' });
     if (url.pathname === '/api/health') {
       const h = await health();
-      return json(req, res, h.sqlServer && h.influxdb ? 200 : 503, h);
+      return json(req, res, h.postgres && h.influxdb ? 200 : 503, h);
     }
     if (url.pathname.startsWith('/api/data/')) {
       const p = decodeURIComponent(url.pathname.slice('/api/data/'.length));

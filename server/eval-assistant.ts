@@ -1,13 +1,13 @@
 // npm run eval:assistant — ask the evaluation questions (docs/assistant-eval-questions.json) through
 // the top-bar question box of the running app (npm run serve:db), read how each was handled from
-// SQL Server (assistant_log) and score them against docs/ai-assistant-onprem.md 6.2. The report goes
+// PostgreSQL (assistant_log) and score them against docs/ai-assistant-onprem.md 6.2. The report goes
 // to docs/reports/assistant-eval.md. Needs a Chromium-based browser: AX_BROWSER, or Edge / the
 // container's Chromium found below.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
-import { connect } from './db/sql.ts';
+import { connect, run } from './db/sql.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = process.env.AX_APP_URL ?? 'http://localhost:8787';
@@ -31,8 +31,8 @@ const set = JSON.parse(fs.readFileSync(path.join(root, 'docs/assistant-eval-ques
 const only = process.argv[2] ? new Set(process.argv[2].split(',')) : null;
 const questions = set.questions.filter((q) => !only || only.has(q.id));
 
-const pool = await connect();
-const startId = Number((await pool.request().query('SELECT ISNULL(MAX(id), 0) AS id FROM dbo.assistant_log')).recordset[0].id);
+const pool = connect();
+const startId = Number((await run<{ id: number }>(pool, 'SELECT COALESCE(MAX(id), 0) AS id FROM assistant_log'))[0].id);
 
 const browser = await chromium.launch({ executablePath: browserPath });
 const pages = new Map<string, { page: Page; turns: number; errors: string[] }>();
@@ -81,9 +81,9 @@ const consoleErrors = [...pages.values()].flatMap((s) => s.errors);
 await browser.close();
 
 const logs = (
-  await pool.request().input('id', startId).query('SELECT id, user_id, question, route, tools, verified, failures, answer, ms_total FROM dbo.assistant_log WHERE id > @id ORDER BY id')
-).recordset as { user_id: string; question: string; route: string; tools: string | null; verified: boolean | null; failures: string; answer: string | null }[];
-await pool.close();
+  await run(pool, 'SELECT id, user_id, question, route, tools, verified, failures, answer, ms_total FROM assistant_log WHERE id > @id ORDER BY id', { id: startId })
+) as { user_id: string; question: string; route: string; tools: string | null; verified: boolean | null; failures: string; answer: string | null }[];
+await pool.end();
 
 // ---------- scoring ----------
 

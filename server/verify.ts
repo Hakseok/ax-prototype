@@ -42,7 +42,7 @@ function diff(a: unknown, b: unknown, at: string): string | null {
   return Object.is(a, b) ? null : `${at}: ${JSON.stringify(b)} ≠ ${JSON.stringify(a)}`;
 }
 
-const pool = await connect();
+const pool = connect();
 let failed = 0;
 for (const p of listFiles()) {
   const expected = JSON.parse(fs.readFileSync(path.join(MOCK, p), 'utf8'));
@@ -53,7 +53,7 @@ for (const p of listFiles()) {
   if (d) failed++;
   console.log(`${d ? '불일치' : '일치  '} ${p} (${ms} ms)${d ? `\n  ${d}` : ''}`);
 }
-await pool.close();
+await pool.end();
 if (failed) {
   console.error(`db:verify 실패 — ${failed}개 파일이 원본과 다릅니다`);
   process.exit(1);
