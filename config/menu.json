@@ -68,9 +68,9 @@
     { "id":  "DMO-090", "group":  "DMO", "name":  "개선 제안", "pattern":  "P9", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "분석 결과에서 나온 개선 제안과 효과 금액을 근거와 함께 보고 채택·기각한다" },
     { "id":  "DMO-100", "group":  "DMO", "name":  "개선 과제", "pattern":  "P6", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "개선 과제를 단계별로 진행하고 분석 기록과 보고서를 남긴다" },
     { "id":  "DMO-110", "group":  "DMO", "name":  "기능 정의", "pattern":  "P10", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "통합 분석 기능의 구성과 데이터 흐름을 설명한다" },
-    { "id":  "DMO-120", "group":  "DMO", "name":  "AI 선제 조사", "pattern":  "P5", "siteScope":  "common", "view":  "조회", "phase":  "next", "summary":  "알림이 나면 AI가 먼저 조사한 보고서(가설·영향·권장 조치)를 보고 사람이 판정한다" },
-    { "id":  "DMO-130", "group":  "DMO", "name":  "질의응답", "pattern":  "P12", "siteScope":  "common", "view":  "조회", "phase":  "next", "summary":  "시연 공장 데이터에 대해 묻고 근거 화면으로 이어 간다" },
-    { "id":  "DMO-140", "group":  "DMO", "name":  "태그 메타정보 설정", "pattern":  "P6", "siteScope":  "common", "view":  "관리", "edit":  "관리", "phase":  "next", "summary":  "수집 태그의 측정 대상·단위·설비 연결을 자료 업로드와 자동 지정으로 설정한다" }
+    { "id":  "DMO-120", "group":  "DMO", "name":  "AI 선제 조사", "pattern":  "P5", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "알림이 나면 AI가 먼저 조사한 보고서(가설·영향·권장 조치)를 보고 사람이 판정한다" },
+    { "id":  "DMO-130", "group":  "DMO", "name":  "질의응답", "pattern":  "P12", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "시연 공장 데이터에 대해 묻고 근거 화면으로 이어 간다" },
+    { "id":  "DMO-140", "group":  "DMO", "name":  "태그 메타정보 설정", "pattern":  "P6", "siteScope":  "common", "view":  "관리", "edit":  "관리", "phase":  "now", "summary":  "수집 태그의 측정 대상·단위·설비 연결을 자료 업로드와 자동 지정으로 설정한다" }
   ],
   "common": [
     { "id": "COM-010", "name": "알림 센터", "pattern": "drawer", "phase": "now" },

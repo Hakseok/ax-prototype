@@ -1,0 +1,19 @@
+{
+  "id": "DMO-140",
+  "pattern": "P6",
+  "title": "태그 메타정보 설정",
+  "permission": { "view": "관리", "edit": "관리" },
+  "badges": ["가상 엔진"],
+  "mode": "settings",
+  "screen": "demo/tag-meta",
+  "exception": "자료 올리기(브라우저에서 CSV 읽기·검사), 자동 지정(이름 해석·규칙·값 통계, 값마다 출처와 신뢰도), 공정 계층 트리와 편집 표(AG Grid Community, 되돌리기), 내보내기로 이어지는 설정 마법사라 P6 템플릿의 입력 구역으로 표현할 수 없다. 단계 표시·이전·다음·입력 즉시 검증·처리 기록은 P6를 따른다(D-83).",
+  "sections": [
+    { "id": "prep", "title": "준비" },
+    { "id": "upload", "title": "자료 올리기" },
+    { "id": "auto", "title": "자동 지정" },
+    { "id": "review", "title": "검토·수정" },
+    { "id": "export", "title": "내보내기" }
+  ],
+  "actions": ["이전", "다음", "샘플 넣기", "내보내기", "저장", "확인", "취소", "되돌리기", "삭제"],
+  "note": "코드 목록·항목·약어 사전은 config/tag-meta.json. 올린 파일은 브라우저에서만 읽고 어디로도 보내지 않는다(이 브라우저 저장소). 사람의 수정·확정·사전 추가는 처리 기록(demo-tagmeta), DB 모드에서는 PostgreSQL app_state."
+}

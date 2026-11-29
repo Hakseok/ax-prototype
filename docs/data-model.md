@@ -174,6 +174,7 @@ npm run serve:db    # DB 모드로 빌드(dist-db, mock 파일 없음)해 API �
 | `change-log`, `audit-log` | 변경 이력, 감사 기록 | `v_change_log`, `v_audit_log` |
 | `industry`, `hmi-screens` | 업종 템플릿(SET-010), 화면 디자이너 편집본·게시본(SET-080) | — |
 | `demo-recs`, `demo-findings`, `demo-tasks` | 시연 공장 개선 제안 판정(DMO-090), 원인 후보·권장 조건 판정(DMO-050·060), 개선 과제(DMO-100) (D-82) | — |
+| `demo-investigations`, `demo-tagmeta` | 시연 공장 AI 선제 조사 채택(고른 권장 조치)·기각(사유)(DMO-120), 태그 메타정보의 사람 수정·확정·약어 사전 추가와 변경 기록(DMO-140) (D-83) | — |
 
 - `app_state`: 묶음마다 덧씌우기 문서 1개(JSON)와 판 번호(`version`), 저장한 사용자(`saved_by`). `app_state_history`: 저장할 때마다 1행(초기화는 `body` NULL).
 - `v_processing_log`: 알림·정비 오더·클레임·AI 결과의 처리 이력을 한 표로 본다(대상, 시각, 사용자, 처리, 메모).
@@ -225,3 +226,15 @@ DMO-030~110이 쓰고, 4단계(AI 선제 조사·질의응답·태그 메타정�
 
 - 계산: `src/data/demo/analytics.ts`(로트 표, 일 집계, OEE·손실, η²·Pearson 요인 순위, 골든 로트, 기준선 OLS, 낭비, 제안 R1~R8, 현재 운전 조건), `src/data/demo/tasks.ts`(개선 과제). 분 단위 전력은 15분 평균을 펼쳐 쓰고, 로트 전력은 생성 시 분 단위로 적산한 값을 쓴다.
 - 처리 기록: `demo-recs`(제안 판정), `demo-findings`(원인 후보·권장 조건 판정), `demo-tasks`(개선 과제) — DB 모드 `app_state`.
+
+### 8.2 AI 선제 조사·질의응답·태그 메타정보 (D-83)
+
+DMO-120·130·140은 위 데이터를 그대로 쓰고, 새로 만든 파일은 태그 목록 샘플 하나다.
+
+| 파일 | 내용 | 저장 |
+| --- | --- | --- |
+| `demo/tag-list-sample.json` | DMO-140 샘플 자료: 정리되지 않은 Historian 태그 내보내기 60행(가상 태그 52개 + 전력 계통 5개 + 목록에만 있는 태그 2개 + 중복 1행). 열은 업로드 양식과 같다(`tag_name`·`description`·`unit`·`data_type`·`zero`·`span`·`scan_sec`·`point_source`·`status`). 이름은 위치에 따라 점·밑줄·하이픈·소문자·약어(TMP, SPD, RR, SP)·옛 설비 코드(WR1, BNB)를 섞었고, 단위 표기(degC·℃·DEGC·빈칸), 빈 설명(가소제 계량부), 숫자 오류(span `n/a`), 알 수 없는 형식(`Double`)이 일부러 들어 있다. `historian`은 목록 이름 → 시연 Historian 시계열(태그 id 또는 `energy:<계통>`, 없으면 null). 생성: `scripts/gen-data/demo-tag-list.mjs`, 목록에만 있는 태그는 `config/demo-plant.json` `tagListSample.extraTags` | PostgreSQL `app_document`(문서 통째, WHOLE_DOCS) |
+
+- AI 선제 조사(`src/data/demo/investigate.ts`): 지금(14:30) 데이터에서 감지 6건을 계산한다 — 라인 정지(MES 진행 중 비계획 정지 + Historian 5분 속도·반바리 온도 + EMS 정지 중 가열), 워밍롤 후단 편차(1분 값, 주의 5 ℃), 냉각롤 미수신(1분·5분 값, 같은 라인 다른 태그와 비교), CaCO3 B 과투입(1분 계량 배치의 마지막 값 ÷ 설정), 재가동 수요 피크(지난 30일 30분 이상 정지 뒤 첫 15분 수요의 중앙값 vs 재가동 외 최대, DMO-070과 같은 기준), 난연제 B 재고(직선 추세로 소진 시각). 보고서는 도구 호출 단계, 요약, 가설(유력·가능·배제), 영향, 금액(정지 손실 = 직전 로트 생산 속도 × 정지 분 × 시연용 마진 + 정지 중 가열 비용 → 추정, 피크 = 초과 kW × 기본요금 → 잠재), 권장 조치, 확인하지 못한 것, 신뢰도. 판정은 `demo-investigations`.
+- 질의응답(`src/data/demo/qna.ts`): 규칙 해석기가 질문 유형(상태, 정지, 불량 요인, 로트, 태그, 설비, 미수신, 재고, 계량, 피크, 원단위, 최적 조건, OEE, 범위 밖)을 고르고 위 계산 함수로 답한다. 질문 기록은 브라우저 저장소 `demo-qna`(처리 기록 아님, D-59와 같이 답은 매번 계산).
+- 태그 메타정보(`src/data/demo/tagMeta.ts`, 코드 목록·항목·약어 사전 `config/tag-meta.json`): 올린 CSV는 브라우저에서 읽고 검사해 이 브라우저 저장소 `demo-tagmeta-upload`에만 둔다(서버로 보내지 않음). 값 통계는 목록 이름으로 찾은 시계열의 최근 24시간 1분 값(전력 계통은 최근 96개 15분 값)이고 미수신은 0으로 세지 않는다. 사람의 수정·확정·사전 추가·변경 기록은 `demo-tagmeta`.

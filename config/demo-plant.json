@@ -153,5 +153,13 @@
     { "id": "DMP-SC3", "title": "CaCO3 B 계량 과투입", "tag": "CMP1.CA02.WT.PV", "from": "2026-09-30T12:00", "effect": "설정 대비 108% (주의)" },
     { "id": "DMP-SC4", "title": "난연제 B 재고 부족", "tag": "CMP1.FR02.STOCK.PV", "from": "2026-09-30T10:00", "effect": "300 kg 미만 (참고)" },
     { "id": "DMP-SC5", "title": "와인더 속도 수집 일시 중단", "tag": "CAL1.WD01.SPEED.PV", "from": "2026-09-30T04:12", "to": "2026-09-30T04:31", "effect": "미수신" }
-  ]
+  ],
+  "tagListSample": {
+    "_notice": "DMO-140 태그 메타정보 설정의 샘플 자료(D-83). gen:data가 위 가상 태그와 전력 계통(analytics.energyCircuits)으로 '정리되지 않은 Historian 태그 목록'(demo/tag-list-sample.json)을 만든다. 아래 태그는 목록에만 있고 Historian 이력은 없다.",
+    "file": "demo/tag-list-sample.json",
+    "extraTags": [
+      { "id": "CAL1.CR01.CW.TEMP.PV", "raw": "CAL1_CR01_CW_TEMP_PV", "name": "냉각롤 냉각수 온도", "unit": "degC", "dataType": "Float32", "zero": 0, "span": 50, "status": "ACTIVE", "note": "목록에는 운영으로 있으나 이력 없음" },
+      { "id": "AI_0417", "raw": "AI_0417", "name": "카렌다 구동부 진동", "unit": "mm/s", "dataType": "Float32", "zero": 0, "span": 20, "status": "TEST", "note": "주소형 이름, 설명으로만 위치를 알 수 있음" }
+    ]
+  }
 }

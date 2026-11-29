@@ -1,0 +1,24 @@
+{
+  "id": "DMO-130",
+  "pattern": "P12",
+  "title": "질의응답",
+  "permission": { "view": "조회" },
+  "badges": ["가상 엔진"],
+  "screen": "demo/qna",
+  "exception": "AI 도우미(AIX-010)는 회사 사업장 지표를 답하는 해석기라 시연 공장 데이터(태그·로트·정지·검사·전력)와 도구 호출 단계 표시, 시스템 배지, 시연 공장 화면 링크를 다룰 수 없다. 대화창·예시 질문·근거 표·화면 링크·범위 밖 질문 안내는 P12를 따른다(D-83).",
+  "assistant": {
+    "engine": "규칙 해석기 (가상 엔진)",
+    "source": "src/data/demo/qna.ts",
+    "history": "질문만 브라우저 저장소(demo-qna)에 두고 답은 열 때마다 다시 계산한다 (D-59와 같음)"
+  },
+  "actions": ["질문", "삭제"],
+  "links": [
+    { "label": "3D 공정 뷰", "to": "DMO-010" },
+    { "label": "로트 추적", "to": "DMO-040" },
+    { "label": "품질 요인 분석", "to": "DMO-050" },
+    { "label": "최적 운전 조건", "to": "DMO-060" },
+    { "label": "에너지 분석", "to": "DMO-070" },
+    { "label": "설비 효율", "to": "DMO-080" },
+    { "label": "AI 선제 조사", "to": "DMO-120" }
+  ]
+}

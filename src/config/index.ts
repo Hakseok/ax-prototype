@@ -4,6 +4,7 @@ import companyJson from '../../config/company.json';
 import termsJson from '../../config/terms.json';
 import templatesJson from '../../config/industry-templates.json';
 import demoPlantJson from '../../config/demo-plant.json';
+import tagMetaJson from '../../config/tag-meta.json';
 
 export type StatusLevel = 'critical' | 'warning' | 'info' | 'normal';
 
@@ -13,6 +14,8 @@ export const terms = termsJson;
 export const industryTemplates = templatesJson.templates;
 /** Separate demo plant (D-80), not part of the company's sites. */
 export const demoPlant = demoPlantJson;
+/** Code lists, fields and abbreviation dictionary of DMO-140 태그 메타정보 설정 (D-83). */
+export const tagMetaConfig = tagMetaJson;
 
 const STATUS: Record<StatusLevel, { label: string; shape: string }> = {
   critical: { label: terms.status[0], shape: 'diamond' },

@@ -72,7 +72,7 @@ const RECORD_DOCS: RecordDoc[] = [
 ];
 
 /** Documents kept whole in app_document (settings and the data list). */
-const WHOLE_DOCS = [/^master\/ax-settings\.json$/, /^manifest\.json$/];
+const WHOLE_DOCS = [/^master\/ax-settings\.json$/, /^manifest\.json$/, /^demo\/tag-list-sample\.json$/];
 
 // ---- time-series documents ----------------------------------------------------------------------
 

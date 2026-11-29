@@ -1,0 +1,21 @@
+{
+  "id": "DMO-120",
+  "pattern": "P5",
+  "title": "AI 선제 조사",
+  "permission": { "view": "조회" },
+  "badges": ["시연용", "가상 엔진"],
+  "screen": "demo/investigate",
+  "exception": "처리 대상이 회사 업무 기록(P5 처리 목록)이 아니라 시연 공장 데이터에서 감지·조사한 보고서다. 보고서마다 도구 호출 단계, 가설 검증 표(유력·가능·배제), 영향, 권장 조치 고르기, 확인하지 못한 것, 신뢰도, 차트가 있어 P5 템플릿의 목록·내용·처리 단계로 표현할 수 없다. 왼쪽 목록(필터)·오른쪽 상세·사람의 판정(채택·기각, 사유 필수)·처리 기록은 P5를 따른다(D-83).",
+  "tabs": [
+    { "id": "flow", "title": "업무 영역별 시나리오" },
+    { "id": "inbox", "title": "알림 수신함" }
+  ],
+  "ai": [{ "engine": "선제 조사 엔진 v0.1 (규칙·통계, 가상 엔진)", "source": "src/data/demo/investigate.ts", "record": "demo-investigations" }],
+  "actions": ["채택", "기각", "취소"],
+  "links": [
+    { "label": "3D 공정 뷰", "to": "DMO-010" },
+    { "label": "에너지 분석", "to": "DMO-070" },
+    { "label": "설비 효율", "to": "DMO-080" }
+  ],
+  "note": "감지와 보고서는 화면을 열 때마다 같은 데이터에서 같은 결과로 계산한다. 판정은 처리 기록(demo-investigations), DB 모드에서는 PostgreSQL app_state."
+}

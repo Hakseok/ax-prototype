@@ -21,7 +21,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 // Every theme parameter points at a CSS token, so theme and density
 // switches restyle the grid without rebuilding it.
-const gridTheme = themeQuartz.withParams({
+export const gridTheme = themeQuartz.withParams({
   backgroundColor: cssVar('color-bg-surface'),
   foregroundColor: cssVar('color-text-primary'),
   textColor: cssVar('color-text-primary'),
