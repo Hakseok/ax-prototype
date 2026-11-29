@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "build:artifact": "npm run build && node scripts/build-artifact.mjs",
     "package:server": "node scripts/package-server.mjs",
+    "send:package": "node scripts/send-package.mjs",
     "gen:data": "node scripts/gen-data/index.mjs",
     "db:up": "docker compose -f db/docker-compose.yml up -d",
     "db:down": "docker compose -f db/docker-compose.yml down",

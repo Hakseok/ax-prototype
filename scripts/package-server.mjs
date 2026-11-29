@@ -24,6 +24,7 @@ const run = (cmd, args, cwd = root) => {
   const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`);
 };
+const tryRun = (cmd, args, cwd = root) => spawnSync(cmd, args, { cwd, stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
 const copy = (from, to, filter) => fs.cpSync(path.join(root, from), path.join(stage, to ?? from), { recursive: true, filter });
 
 console.log(`package:server — ${name} (${commit})`);
@@ -59,12 +60,17 @@ const actual = crypto.createHash('sha256').update(fs.readFileSync(zipPath)).dige
 if (!expected || expected !== actual) throw new Error(`Node.js zip checksum mismatch (${actual} vs ${expected})`);
 const nodeDir = path.join(stage, 'node');
 fs.mkdirSync(nodeDir, { recursive: true });
-run('python3', ['-c', `
-import sys, zipfile
-z = zipfile.ZipFile(sys.argv[1]); pre = sys.argv[2]
-for n in ('node.exe', 'LICENSE'):
-    open(sys.argv[3] + '/' + n, 'wb').write(z.read(pre + '/' + n))
-`, zipPath, `node-${NODE}-win-x64`, nodeDir]);
+// Extract node.exe and LICENSE (tar reads zip on Windows 10+ and with libarchive on Linux/macOS;
+// Python is the fallback where tar cannot read zip).
+const tmp = path.join(cache, 'node-extract');
+fs.rmSync(tmp, { recursive: true, force: true });
+fs.mkdirSync(tmp, { recursive: true });
+const inner = `node-${NODE}-win-x64`;
+if (!tryRun('tar', ['-xf', zipPath, '-C', tmp, `${inner}/node.exe`, `${inner}/LICENSE`])) {
+  run('python3', ['-c', 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2], [sys.argv[3] + "/node.exe", sys.argv[3] + "/LICENSE"])', zipPath, tmp, inner]);
+}
+for (const f of ['node.exe', 'LICENSE']) fs.copyFileSync(path.join(tmp, inner, f), path.join(nodeDir, f));
+fs.rmSync(tmp, { recursive: true, force: true });
 
 fs.writeFileSync(
   path.join(stage, 'VERSION.txt'),
@@ -76,7 +82,10 @@ fs.writeFileSync(path.join(stage, 'README.txt'), '﻿' + fs.readFileSync(path.jo
 // Zip (deflate) and checksum.
 const zipOut = path.join(outDir, `${name}.zip`);
 fs.rmSync(zipOut, { force: true });
-run('python3', ['-c', `
+// Windows: tar -a makes a zip from the extension (Windows 10+). Elsewhere: Python's zipfile.
+if (process.platform === 'win32') run('tar', ['-a', '-c', '-f', zipOut, '-C', outDir, name]);
+else {
+  run('python3', ['-c', `
 import os, sys, zipfile
 src, out, top = sys.argv[1], sys.argv[2], sys.argv[3]
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -85,6 +94,7 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             p = os.path.join(d, f)
             z.write(p, os.path.join(top, os.path.relpath(p, src)))
 `, stage, zipOut, name]);
+}
 const sha = crypto.createHash('sha256').update(fs.readFileSync(zipOut)).digest('hex');
 fs.writeFileSync(`${zipOut}.sha256`, `${sha}  ${name}.zip\n`);
 console.log(`package:server — ${path.relative(root, zipOut)} ${(fs.statSync(zipOut).size / 1048576).toFixed(1)} MB\nsha256: ${sha}`);

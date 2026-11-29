@@ -19,6 +19,16 @@ npm run package:server     # dist/package/ax-prototype-<버전>.zip 과 .sha256
 
 ## 2. 패키지 올리기 (DSTD와 같은 방식)
 
+VPN 노트북의 Claude Code 세션(또는 PowerShell)에서 한 번에 보낼 때:
+
+```
+$env:AX_DEPLOY_TOKEN = '<receive.ps1이 보여 준 토큰>'
+npm run package:server
+npm run send:package
+```
+
+직접 보낼 때:
+
 서버에서 `receive.ps1`을 켜고, VPN PC에서:
 
 ```
