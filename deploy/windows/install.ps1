@@ -66,6 +66,12 @@ if ($first) {
   $env:AX_SETUP_ADMIN_USER = $PgAdminUser
   $env:AX_SETUP_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
   try { RunNode @("--env-file=$envFile", '--disable-warning=ExperimentalWarning', 'server\setup-db.ts') }
+  catch {
+    # No settings without a database account: the next run starts the first install again.
+    Remove-Item $envFile -Force -ErrorAction SilentlyContinue
+    Write-Host "PostgreSQL setup failed (wrong administrator user/password, host or port?). Nothing was created; run install.ps1 again." -ForegroundColor Red
+    throw
+  }
   finally { Remove-Item Env:AX_SETUP_ADMIN_PASSWORD -ErrorAction SilentlyContinue }
 }
 
