@@ -24,9 +24,10 @@ buildMaintenance(master, production);
 buildQuality(master, production);
 const energy = buildEnergy(master, production);
 buildEvents(master, production);
-const demo = buildDemoPlant();
 const comm = buildComm(master);
 const demoAnalytics = buildDemoAnalytics();
+// The minute series follows the line's stop records, so it is built after the analytics data.
+const demo = buildDemoPlant();
 const demoTagList = buildDemoTagList();
 
 const quarters = [...new Set(production.lots.map((l) => quarterOf(Date.parse(l.date + 'T00:00Z'))))].sort();

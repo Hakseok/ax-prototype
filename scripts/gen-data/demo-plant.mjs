@@ -1,7 +1,9 @@
 // Demo plant (D-80): 1-minute tag values for the last 24 hours up to "now", for the 3D process
 // view. Values follow fixed waveforms of the tag name and the minute (no random draws), so every
 // run gives the same file. Scripted conditions come from config/demo-plant.json `scenario`.
-import { DAY, MIN, NOW, iso, parse, readJson, write } from './lib.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DAY, MIN, NOW, OUT, iso, parse, readJson, write } from './lib.mjs';
 
 const P = readJson('config/demo-plant.json');
 const SCALE = 10;
@@ -22,7 +24,8 @@ function calender(tag, t) {
   const m = t / MIN;
   const ph = hash(tag) * Math.PI * 2;
   const wave = Math.sin(m / 9 + ph) * 0.6 + Math.sin(m / 2.3 + ph * 2) * 0.4;
-  if (tag === 'CAL1.WD01.SPEED.PV') return Math.max(0, 18 + wave * 4 + (Math.floor(m / 47) % 6 === 0 ? -18 : 0));
+  // Stops come from the line's stop records (buildDemoPlant), so speed here is the running speed only.
+  if (tag === 'CAL1.WD01.SPEED.PV') return Math.max(0, 18 + wave * 4);
   if (tag === 'CAL1.BB01.MIXTIME.SV') return 270;
   if (tag === 'CAL1.BB01.MIXTIME.PV') return Math.floor((m % 4.5) * 60);
   const base = /BB01/.test(tag) ? 118 : /CR01/.test(tag) ? 32 : /CL01/.test(tag) ? 92 : /MR01/.test(tag) ? 85 : 78;
@@ -62,9 +65,20 @@ function compound(tag, t) {
   return 0;
 }
 
+/** Minute ranges in which the calender line stands, from the stop records (MES and short stops). */
+function lineStops() {
+  const file = path.join(OUT, 'demo/cal1-stops.json');
+  if (!fs.existsSync(file)) throw new Error('demo/cal1-stops.json missing: run the demo analytics generator first');
+  return JSON.parse(fs.readFileSync(file, 'utf8')).map((s) => [at(s.start), s.end ? at(s.end) : Infinity]);
+}
+
 export function buildDemoPlant() {
   const minutes = Math.round(DAY / MIN) + 1;
   const from = NOW - DAY;
+  // While the line stands (same records as the analytics, e.g. 설비 고장 from 13:50), it neither winds nor mixes.
+  const stops = lineStops();
+  const standing = (t) => stops.some(([a, b]) => t >= a && t < b);
+  const STOPPED_ZERO = new Set(['CAL1.WD01.SPEED.PV', 'CAL1.BB01.MIXTIME.PV']);
   // A gap runs from `from` to `to` (exclusive), or to the end when `to` is not given.
   const missing = new Map(P.scenario.filter((s) => s.effect === '미수신').map((s) => [s.tag, [at(s.from), s.to ? at(s.to) : Infinity]]));
   const series = {};
@@ -75,7 +89,7 @@ export function buildDemoPlant() {
       const t = from + i * MIN;
       // DMP-SC2: collection stopped — no value at all (shown as 미수신, never 0).
       const gap = missing.get(tag.id);
-      values[i] = gap && t >= gap[0] && t < gap[1] ? null : Math.round(fn(tag.id, t) * SCALE);
+      values[i] = gap && t >= gap[0] && t < gap[1] ? null : STOPPED_ZERO.has(tag.id) && standing(t) ? 0 : Math.round(fn(tag.id, t) * SCALE);
     }
     series[tag.id] = values;
   }

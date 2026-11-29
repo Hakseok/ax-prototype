@@ -60,9 +60,11 @@ describe('시연 공장 라이브 트윈', () => {
 
   it('반바리 혼련시간이 다시 시작될 때마다 배치 하나가 떨어진다', () => {
     const st = twinStatus(s, s.minutes - 1);
-    // A 270 s cycle gives 320 cycles in 24 hours.
-    expect(st.batches).toBeGreaterThanOrEqual(315);
-    expect(st.batches).toBeLessThanOrEqual(321);
+    // A 270 s cycle gives 320 cycles in 24 hours without stops; recorded line stops pause mixing.
+    expect(st.batches).toBeGreaterThanOrEqual(250);
+    expect(st.batches).toBeLessThan(320);
+    // The line has stood since 13:50 (설비 고장), so nothing is mixing at "now".
+    expect(st.mixPv).toBe(0);
     expect(st.nextBatchS).toBe((st.mixSv ?? 0) - (st.mixPv ?? 0));
   });
 });
