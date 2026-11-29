@@ -56,6 +56,7 @@
     "demoOnly": "시연용",
     "virtualEngine": "가상 엔진",
     "nextVersion": "다음 버전에서 제공",
-    "specPending": "규격 확정 전"
+    "specPending": "규격 확정 전",
+    "originalDraft": "원본 시안"
   }
 }

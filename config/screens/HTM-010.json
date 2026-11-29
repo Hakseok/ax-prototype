@@ -1,0 +1,15 @@
+{
+  "id": "HTM-010",
+  "pattern": "P2",
+  "title": "설비 통신 관제",
+  "permission": {
+    "view": "조회"
+  },
+  "badges": [
+    "원본 시안"
+  ],
+  "screen": "demo/html",
+  "html": "comm-monitor.html",
+  "exception": "다른 세션에서 아티팩트로 만든 원본 HTML을 고치지 않고 그대로 보이는 검토용 화면이다(D-86). 원본은 자체 화면 구성·스타일·시뮬레이션을 가져 패턴 템플릿으로 그릴 수 없으므로 공통 틀 안에 iframe으로 넣는다. 실제 서버 연결과 로그인 토큰 복사는 public/demo-html의 차단 스크립트로 꺼져 있고 항상 시뮬레이션으로 동작한다. 재구현 화면은 시연 공장(DMO)·SET-090·SET-100이다.",
+  "note": "원본 public/demo-html/comm-monitor.html (scripts/import-demo-html.mjs로 가져옴)"
+}

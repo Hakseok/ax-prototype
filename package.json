@@ -29,7 +29,8 @@
     "check:screens": "node scripts/check-screens.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:server": "tsc -p server/tsconfig.json",
-    "check": "npm run check:tokens && npm run check:screens && npm run check:licenses && npm run check:server && npm run test && npm run build"
+    "check": "npm run check:tokens && npm run check:screens && npm run check:licenses && npm run check:server && npm run test && npm run build",
+    "import:demo-html": "node scripts/import-demo-html.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",

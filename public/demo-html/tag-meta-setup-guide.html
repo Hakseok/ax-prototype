@@ -1,0 +1,2306 @@
+<!doctype html><html><head><script data-ax-guard>
+(() => {
+  'use strict';
+  // ax-prototype D-86: original draft page, real server connection disabled.
+  const blocked = (u) => {
+    try {
+      const url = new URL(String(u && u.url ? u.url : u), location.href);
+      if (url.protocol === 'data:' || url.protocol === 'blob:') return false;
+      return url.origin !== location.origin || /^\/(hist|sys)\//.test(url.pathname);
+    } catch { return true; }
+  };
+  const fail = () => Promise.reject(new TypeError('ax-prototype: 원본 시안의 실제 서버 연결은 꺼져 있습니다'));
+  const f = window.fetch.bind(window);
+  window.fetch = (input, init) => (blocked(input) ? fail() : f(input, init));
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+    if (blocked(u)) throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다');
+    return open.call(this, m, u, ...rest);
+  };
+  window.WebSocket = function () { throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다'); };
+  if (navigator.sendBeacon) navigator.sendBeacon = () => false;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('dcsPoc.')) localStorage.removeItem(k); } catch { /* storage blocked */ }
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { if (this.id === 'connDlg') return; return show.call(this); };
+  const css = document.createElement('style');
+  css.textContent = '#connDlg,#btnConn,[data-act="conn"],[data-m="conn"]{display:none!important}';
+  document.documentElement.appendChild(css);
+})();
+</script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>TAG 메타정보 초기 설정 가이드</title>
+<style>
+:root{
+  --bg:#f3f4f6;--panel:#fff;--line:#dde1e7;--line2:#edf0f3;--ink:#1b2230;--sub:#596374;--mute:#8b93a1;
+  --acc:#2c5bc4;--accbg:#eaf0fb;--acc2:#bcd0f3;
+  --crit:#c0392b;--critbg:#fdecea;--warn:#9a5b00;--warnbg:#fff3dc;--info:#1f6aa8;--infobg:#e7f1fa;
+  --r:6px;--mono:"Cascadia Mono",Consolas,"D2Coding",monospace;
+  font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:var(--r);padding:5px 11px;white-space:nowrap}
+button:hover{border-color:#b8c0cc}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.pri:hover{filter:brightness(1.06)}
+button.ghost{background:transparent;border-color:transparent;color:var(--sub)}
+button.ghost:hover{background:var(--line2)}
+button.sm{padding:2px 8px;font-size:12px}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:4px 6px;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc2);border-color:var(--acc)}
+h2{font-size:16px;margin:22px 0 10px}
+h3{font-size:14px;margin:0 0 8px}
+h4{font-size:12px;margin:14px 0 6px;color:var(--sub)}
+.mono{font-family:var(--mono);font-size:12px}
+.muted{color:var(--sub)}
+.small{font-size:12px}
+.sp{flex:1}
+.hidden{display:none!important}
+
+.i{width:1.15em;height:1.15em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em;flex:none}
+button .i{margin-right:5px}button .i:last-child:not(:first-child){margin:0 0 0 5px}
+.ci{width:13px;height:13px;margin-right:4px;color:var(--sub);vertical-align:-2px}
+.brand{display:flex;align-items:center;gap:8px}.brand .bi{width:28px;height:28px;border-radius:7px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+.demo-btn,.next button,.btns button,.gtool>button,.seg button,.row button{display:inline-flex;align-items:center;justify-content:center}
+.guide .gt{display:flex;align-items:flex-start;gap:6px}.guide .gt .i{color:var(--acc);font-size:16px}
+h2 .i,h3 .i{color:var(--acc);margin-right:6px}
+.flow .fs .fi{width:30px;height:30px;border-radius:8px;background:var(--line2);color:var(--sub);display:flex;align-items:center;justify-content:center;font-size:17px;margin-bottom:4px}
+.flow .fs .fi.ai{background:var(--accbg);color:var(--acc)}
+.srci{width:30px;height:30px;border-radius:7px;background:var(--ink);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+.dropi{display:block;margin:0 auto 6px;width:26px;height:26px;color:var(--acc)}
+.kpi.ik{display:grid;grid-template-columns:40px 1fr;column-gap:12px;align-items:center}
+.kpi .ki{grid-row:span 2;width:40px;height:40px;border-radius:9px;background:var(--accbg);color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:21px}
+.kpi.err .ki{background:var(--critbg);color:var(--crit)}.kpi.warn .ki{background:var(--warnbg);color:var(--warn)}
+.stages .no .i{width:13px;height:13px;stroke-width:3}
+.tn .ti{width:15px;height:15px;color:var(--sub)}.tn.on .ti{color:var(--acc)}.tn.un .ti{color:var(--crit)}
+.tn.l4 .ti{width:20px;height:20px;padding:2px;border-radius:4px;background:var(--line2);color:var(--ink)}
+.sdi{width:34px;height:34px;border-radius:8px;background:var(--accbg);color:var(--acc);display:inline-flex;align-items:center;justify-content:center;font-size:19px;flex:none}
+svg.plan .eq .eqi *{fill:none;stroke:#596374;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.plan .eq.on .eqi *{stroke:var(--acc)}
+svg.plan .eqi{pointer-events:none}
+.b .i{width:12px;height:12px;stroke-width:2.6}
+/* top bar */
+.top{height:48px;flex:none;display:flex;align-items:center;gap:12px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:15px}
+.brand small{font-weight:400;color:var(--sub);margin-left:6px;font-size:12px}
+.vbadge{font-size:11px;border:1px solid #c9ced6;color:var(--sub);border-radius:10px;padding:1px 8px}
+.prog{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:12px}
+.pbar{display:inline-block;width:120px;height:6px;border-radius:3px;background:var(--line2);overflow:hidden;vertical-align:middle}
+.pbar b{display:block;height:100%;background:var(--acc)}
+
+/* steps */
+.steps{flex:none;display:flex;align-items:stretch;gap:2px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line);height:42px}
+.steps button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:0 14px;color:var(--sub)}
+.steps button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
+.steps button .no{display:inline-flex;width:18px;height:18px;border-radius:9px;align-items:center;justify-content:center;font-size:11px;background:var(--line2);margin-right:6px;color:var(--sub)}
+.steps button.done .no{background:var(--acc);color:#fff}
+.steps .sep{width:1px;background:var(--line);margin:10px 10px}
+.steps .tl{font-size:12px}.steps button{display:inline-flex;align-items:center}.steps .sti{margin-right:5px;color:var(--mute)}.steps button.on .sti{color:var(--acc)}
+
+main{flex:1;min-height:0;overflow:auto}
+main.fix{overflow:hidden}
+.page{max-width:1500px;margin:0 auto;padding:18px 24px 60px}
+
+/* guide box */
+.guide{background:var(--accbg);border:1px solid var(--acc2);border-radius:8px;padding:12px 16px;display:flex;gap:14px}
+.guide .gt{font-weight:700;white-space:nowrap}
+.guide ol,.guide ul{margin:0;padding-left:18px}
+.guide li{margin:2px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.kpi .v{font-size:22px;font-weight:700}
+.kpi .l{color:var(--sub);font-size:12px}
+.kpi.err .v{color:var(--crit)}
+.kpi.warn .v{color:var(--warn)}
+
+/* flow strip */
+.flow{display:flex;gap:0;margin:16px 0 4px;align-items:stretch}
+.flow .fs{flex:1;background:#fff;border:1px solid var(--line);padding:10px 12px;position:relative}
+.flow .fs:first-child{border-radius:8px 0 0 8px}
+.flow .fs:last-child{border-radius:0 8px 8px 0}
+.flow .fs+.fs{border-left:0}
+.flow .fs b{display:block;margin-bottom:2px}
+.flow .fs span{color:var(--sub);font-size:12px}
+.flow .fs .who{position:absolute;top:8px;right:10px;font-size:11px;border-radius:8px;padding:0 6px;background:var(--line2);color:var(--sub)}
+.flow .fs .who.ai{background:var(--accbg);color:var(--acc)}
+
+/* source cards */
+.srcgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.src .sh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.src .sh .n{width:22px;height:22px;border-radius:11px;background:var(--ink);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.chip{display:inline-block;font-size:11px;border-radius:9px;padding:0 7px;border:1px solid var(--line);color:var(--sub);background:#fff}
+.chip.ai{border-color:var(--acc2);color:var(--acc);background:var(--accbg)}
+.illu{display:grid;grid-template-columns:1fr 26px 1.25fr;gap:6px;align-items:center;margin:8px 0 10px}
+.illu .arrow{text-align:center;color:var(--mute);font-size:18px}
+.illu .box{border:1px solid var(--line2);border-radius:6px;background:#fafbfc;padding:6px;min-height:112px;overflow:hidden}
+.illu pre{margin:0;font-family:var(--mono);font-size:11px;white-space:pre;overflow:hidden;line-height:1.4}
+.illu .cap{font-size:11px;color:var(--mute);margin-bottom:3px}
+table.t{border-collapse:collapse;width:100%}
+table.t th,table.t td{border-bottom:1px solid var(--line2);padding:4px 6px;text-align:left;vertical-align:top}
+table.t th{color:var(--sub);font-weight:600;font-size:12px;background:#fafbfc}
+table.t td.num,table.t th.num{text-align:right}
+.req{color:var(--crit);font-weight:700}
+details.codes{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+details.codes summary{padding:8px 14px;cursor:pointer;font-weight:600}
+details.codes .cl{padding:0 14px 10px;display:flex;flex-wrap:wrap;gap:4px}
+.cl span{border:1px solid var(--line);border-radius:4px;padding:1px 6px;font-size:12px}
+.cl span b{font-family:var(--mono);font-weight:600;margin-right:4px}
+
+/* upload */
+.upgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:14px}
+.drop{border:2px dashed #c4cbd5;border-radius:8px;padding:16px;text-align:center;color:var(--sub);cursor:pointer;background:#fafbfc}
+.drop.over{border-color:var(--acc);background:var(--accbg)}
+.drop b{color:var(--ink)}
+.msgs{margin:8px 0 0;padding:0;list-style:none;max-height:150px;overflow:auto}
+.msgs li{font-size:12px;padding:2px 0;display:flex;gap:6px}
+.lv{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:46px;border-radius:3px;font-size:11px;padding:0 4px;height:17px;line-height:17px;flex:none}
+.lv.err{background:var(--critbg);color:var(--crit)}
+.lv.warn{background:var(--warnbg);color:var(--warn)}
+.lv.info{background:var(--infobg);color:var(--info)}.lv .i{width:11px;height:11px;stroke-width:2.6}
+.stat{display:flex;gap:14px;font-size:12px;color:var(--sub);margin-top:6px;flex-wrap:wrap}
+.stat b{color:var(--ink)}
+
+/* auto */
+.stages{list-style:none;margin:0;padding:0}
+.stages li{display:grid;grid-template-columns:28px 210px 1fr 90px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line2)}
+.stages .no{width:22px;height:22px;border-radius:11px;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+.stages .no.off{background:var(--line);color:var(--sub)}
+.hb{display:flex;height:10px;border-radius:3px;overflow:hidden;background:var(--line2);min-width:120px}
+.hb i{display:block;height:100%}
+.hb .h{background:#5b7fd1}.hb .m{background:#a9bde8}.hb .l{background:#e8c27a}.hb .c{background:#e39a90}
+.lg{display:inline-flex;align-items:center;gap:4px;margin-right:12px;font-size:12px;color:var(--sub)}
+.lg i{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+/* review */
+.rv{display:flex;height:100%;min-height:0}
+.rvL{width:270px;flex:none;border-right:1px solid var(--line);background:#fff;display:flex;flex-direction:column;min-height:0}
+.rvL.wide{width:560px}
+.seg{display:flex;padding:8px;gap:4px;border-bottom:1px solid var(--line2)}
+.seg button{flex:1}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.lt{flex:1;overflow:auto;padding:6px 0}
+.hint{margin:0;padding:8px 12px;font-size:12px;color:var(--sub);border-top:1px solid var(--line2)}
+.tn{display:flex;align-items:center;gap:6px;padding:4px 10px;cursor:pointer;border-left:3px solid transparent;user-select:none}
+.tn:hover{background:var(--line2)}
+.tn.on{background:var(--accbg);border-left-color:var(--acc)}
+.tn .c{margin-left:auto;font-size:11px;color:var(--sub)}
+.tn.l1{font-weight:600}
+.tn.l2{padding-left:20px}
+.tn.l3{padding-left:32px;color:var(--sub)}
+.tn.l4{padding-left:44px}
+.tn.l4 .code{font-family:var(--mono);font-size:12px}
+.tn .pb{width:34px;height:4px;background:var(--line2);border-radius:2px;overflow:hidden;flex:none}
+.tn .pb b{display:block;height:100%;background:var(--acc)}
+.tn.un{color:var(--crit)}
+[data-drop].dover{outline:2px dashed var(--acc);outline-offset:-2px;background:var(--accbg)}
+svg [data-drop].dover rect{fill:var(--acc2)}
+.rvC{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:#fff}
+.gtool{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line2)}
+.gtool input#gq{width:160px;flex:none}
+.gtool>button{padding:3px 9px;font-size:12px}
+.chips{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;min-width:0}
+.chips button{flex:none}
+.chips button{border-radius:14px;padding:2px 10px;font-size:12px}
+.chips button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chips button .n{opacity:.75;margin-left:4px}
+.legend{display:flex;gap:14px;padding:4px 12px;font-size:12px;color:var(--sub);border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.gwrap{flex:1;overflow:auto;min-height:0;position:relative}
+table.grid{border-collapse:separate;border-spacing:0;font-size:12px;user-select:none;table-layout:fixed}
+.grid th,.grid td{border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:0 6px;height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+.grid thead th{position:sticky;background:#f7f8fa;z-index:2;text-align:left;font-weight:600;color:var(--sub)}
+.grid thead tr:first-child th{top:0;cursor:pointer}
+.grid thead tr.flt th{top:26px;padding:2px 3px;font-weight:400}
+.grid thead tr.flt input,.grid thead tr.flt select{width:100%;height:21px;padding:0 3px;font-size:11px}
+.grid thead th.dragto{box-shadow:inset 3px 0 0 var(--acc)}
+.grid th .rq{color:var(--crit);font-style:normal;margin-left:2px}
+.grid th.ck,.grid td.ck{width:30px;min-width:30px;max-width:30px;text-align:center;padding:0}
+.grid th.st,.grid td.st{width:84px;min-width:84px;max-width:84px}
+.grid td.ck,.grid td.st,.grid thead th.ck,.grid thead th.st{position:sticky;z-index:1;background:inherit}
+.grid td.ck,.grid thead th.ck{left:0}
+.grid td.st,.grid thead th.st{left:30px}
+.grid thead th.ck,.grid thead th.st{z-index:3;background:#f7f8fa}
+.grid tbody tr{background:#fff}
+.grid tbody tr:hover{background:#f8fafd}
+.grid tbody tr.sel{background:#e6eefb}
+.grid td{cursor:cell;position:relative}
+.grid td.k-tag_name{font-family:var(--mono)}
+.grid td.ro{color:var(--sub)}
+.grid td.ac{box-shadow:inset 0 0 0 2px var(--acc)}
+.grid td.lo{background:var(--warnbg)}
+.grid td.cf{background:var(--critbg)}
+.grid td.miss{box-shadow:inset 0 0 0 1px var(--crit)}
+.grid td.bad{box-shadow:inset 0 0 0 1px var(--crit);color:var(--crit)}
+.grid td.ac.miss,.grid td.ac.bad{box-shadow:inset 0 0 0 2px var(--acc)}
+.grid td.us::after{content:"";position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:3px;background:var(--acc)}
+.grid td .ph{color:#d08a80;font-size:11px}
+.grid td input,.grid td select{position:absolute;inset:0;width:100%;height:100%;border:2px solid var(--acc);border-radius:0;padding:0 4px;font-size:12px;z-index:4}
+.mk{font-style:normal;font-weight:700;display:inline-block;width:13px;height:13px;line-height:13px;text-align:center;border-radius:2px;font-size:10px;margin-right:4px;color:#fff;vertical-align:1px}
+.mk.cf{background:var(--crit)}
+.mk.lo{background:var(--warn)}
+.dot{display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--acc)}
+.b{display:inline-flex;align-items:center;gap:3px;font-size:11px;border-radius:3px;padding:0 5px;height:18px}
+.b-ok{color:var(--sub);border:1px solid var(--line)}
+.b-err{background:var(--critbg);color:var(--crit)}
+.b-warn{background:var(--warnbg);color:var(--warn)}
+.b-cand{background:var(--infobg);color:var(--info)}
+.gfoot{display:flex;gap:16px;padding:5px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--sub);background:#fafbfc}
+.rvR{width:380px;flex:none;border-left:1px solid var(--line);background:#fff;overflow:auto}
+.sd{padding:12px 14px}
+.sdh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sdh b{font-family:var(--mono);font-size:13px;word-break:break-all}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.iss{list-style:none;padding:0;margin:6px 0}
+.iss li{display:flex;gap:6px;font-size:12px;padding:2px 0}
+table.ft{border-collapse:collapse;width:100%;font-size:12px}
+table.ft td{border-bottom:1px solid var(--line2);padding:3px 4px;vertical-align:top}
+table.ft td:first-child{color:var(--sub);width:82px}
+table.ft td.v{font-family:var(--mono);word-break:break-all}
+table.ft tr.cf td{background:var(--critbg)}
+table.ft tr.alt td{background:#fff8f7;font-size:11px}
+.srcb{display:inline-block;font-size:10px;border-radius:3px;padding:0 4px;background:var(--line2);color:var(--sub);white-space:nowrap}
+.srcb.user,.srcb.template{background:var(--accbg);color:var(--acc)}
+.kv{font-size:11px;font-family:var(--mono);background:#fafbfc;border:1px solid var(--line2);border-radius:4px;padding:6px;margin:0 0 6px;white-space:pre-wrap;word-break:break-all}
+table.bt{width:100%;border-collapse:collapse;font-size:12px}
+table.bt td{padding:3px 2px;border-bottom:1px solid var(--line2)}
+table.bt td:first-child{color:var(--sub);width:80px}
+table.bt td:nth-child(2){color:var(--mute);font-size:11px;width:92px}
+table.bt select,table.bt input{width:100%;height:24px;padding:0 4px;font-size:12px}
+table.bt tr.chg td{background:var(--accbg)}
+.help{font-size:12px;color:var(--sub)}
+.help dt{font-weight:600;color:var(--ink);margin-top:8px}
+.help dd{margin:2px 0 0}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:#fafbfc}
+
+/* missions */
+.ms{border-bottom:1px solid var(--line2);background:#fbfcfe}
+.msh{display:flex;align-items:center;gap:10px;padding:6px 12px;cursor:pointer}
+.msh .pbar{width:80px}
+.ms ol{margin:0;padding:0 12px 8px 30px;display:grid;grid-template-columns:repeat(2,1fr);gap:2px 24px}
+.ms li{font-size:12px}
+.ms li.done{color:var(--mute)}
+.ms li.done b{text-decoration:line-through}
+.ms li.done::marker{content:"✓  "}
+.ms li span{color:var(--sub)}
+
+/* plan */
+svg.plan{width:100%;height:auto;display:block}
+svg.plan .ar{fill:#f4f6f9;stroke:#c9d0da;stroke-width:.25}
+svg.plan .at{font-size:2.3px;fill:#6b7483;font-weight:600}
+svg.plan .eq rect{fill:#fff;stroke:#7c8797;stroke-width:.3}
+svg.plan .eq.on rect{stroke:var(--acc);stroke-width:.7}
+svg.plan .eq .pf{fill:var(--acc2);stroke:none}
+svg.plan .eq text{font-size:2.1px;fill:#1b2230;pointer-events:none}
+svg.plan .eq text.s{font-size:1.7px;fill:#596374}
+svg.plan .eq{cursor:pointer}
+
+/* misc */
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1b2230;color:#fff;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:760px;z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.2);font-size:13px}
+.toast button{background:#fff;color:#1b2230;border:0}
+.toast button.x{background:transparent;color:#aab;padding:2px 6px}
+.modal{position:fixed;inset:0;background:rgba(20,26,36,.45);display:flex;align-items:center;justify-content:center;z-index:40}
+.mbox{background:#fff;border-radius:10px;width:min(1100px,94vw);max-height:88vh;display:flex;flex-direction:column}
+.mhead{display:flex;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+.mbody{padding:14px 16px;overflow:auto}
+.mbody textarea{width:100%;height:52vh;font-family:var(--mono);font-size:12px}
+.empty{padding:30px;text-align:center;color:var(--sub)}
+.next{display:flex;align-items:center;gap:12px;margin-top:18px}
+.tbl-scroll{max-height:60vh;overflow:auto;border:1px solid var(--line2);border-radius:6px}
+.tag{font-family:var(--mono);font-size:12px}
+.colpick{columns:3;column-gap:24px}
+.colpick label{display:block;padding:2px 0;break-inside:avoid}
+.colpick h4{break-after:avoid}
+.pill{display:inline-block;border-radius:10px;background:var(--line2);padding:0 7px;font-size:11px;color:var(--sub)}
+/* demo mode */
+.demo-btn .i{width:13px;height:13px}.demo-btn{border-color:var(--acc);color:var(--acc);font-weight:600}
+.demo-btn:hover{background:var(--accbg)}
+body.demo .demo-btn{background:var(--acc);color:#fff}
+body.demo main{padding-bottom:128px}
+body.demo .toast{bottom:150px}
+.sub{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(1120px,94vw);background:rgba(17,23,33,.95);color:#fff;border-radius:10px;padding:12px 18px 10px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.sub .stg{font-size:12px;color:#f5c26b;font-weight:600;margin-bottom:2px}
+.sub .txt{font-size:18px;line-height:1.55;min-height:56px}
+.sub .bar{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#aeb6c4}
+.sub .bar .pbar{flex:1;width:auto;background:#2d3646}
+.sub .bar .pbar b{background:#f5a524}
+.sub button{background:#2d3646;color:#fff;border-color:#465063;padding:3px 12px;font-size:12px}
+.sub button:hover{border-color:#7d889b}
+.sub button.pri{background:#f5a524;border-color:#f5a524;color:#1b2230}
+.demo-hl{outline:3px solid #f5a524!important;outline-offset:2px;animation:dpulse 1.2s ease-in-out infinite}
+svg .demo-hl rect,svg.demo-hl{outline:none}
+@keyframes dpulse{50%{outline-color:rgba(245,165,36,.3)}}
+@media (prefers-reduced-motion:reduce){.demo-hl{animation:none}}
+@media (max-width:700px){.steps{overflow-x:auto}.steps button,.steps .sep{flex:none}.brand small,.prog,.vbadge{display:none}.top{gap:8px;padding:0 12px}.brand{white-space:nowrap}}
+@media (max-width:1100px){
+  .srcgrid,.upgrid{grid-template-columns:1fr}
+  .rv{flex-direction:column;height:auto}
+  .rvL,.rvL.wide,.rvR{width:auto}
+  main.fix{overflow:auto}
+  .gwrap{height:60vh;flex:none}
+}
+</style>
+<header class="top">
+  <div class="brand">TAG 메타정보 초기 설정<small>가이드 · 가상 공장 예시</small></div>
+  <span class="vbadge">가상 데이터</span>
+  <div class="prog" id="prog"></div>
+  <span class="sp"></span>
+  <button id="btnDemo" class="demo-btn" data-act="demo" title="샘플 자료로 처음부터 끝까지 자동으로 진행하며 자막으로 설명합니다">▶ 시연</button>
+  <button class="ghost" id="btnReset" data-act="reset">처음부터 다시</button>
+</header>
+<nav class="steps" id="steps"></nav>
+<main id="view"></main>
+<div id="toast" class="toast hidden"></div>
+<div id="sub" class="sub hidden" role="status" aria-live="polite"></div>
+<div id="modal" class="modal hidden"><div class="mbox"><div class="mhead"><b id="mTitle"></b><span class="sp"></span><button class="ghost" data-act="mclose">닫기</button></div><div class="mbody" id="mBody"></div></div></div>
+
+<script>
+'use strict';
+/* ================= utilities ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ================= icons =================
+   Stroke icons on a 24px grid. General icons follow Lucide (ISC); equipment icons are drawn for this page. */
+const ICONS = {
+  // business areas
+  quality:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  factory:'<path d="M3 20V11l5 3v-3l5 3v-3l5 3V4h3v16z"/><path d="M7 17h1M12 17h1M17 17h1"/>',
+  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  database:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  briefcase:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  // systems
+  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  clipboard:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+  package:'<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12M7.5 4.2l9 5.2"/>',
+  sparkle:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  // hardware
+  roll:'<circle cx="9" cy="7" r="4"/><circle cx="9" cy="17" r="4"/><path d="M2 12h20"/><path d="M9 7h.01M9 17h.01"/>',
+  motor:'<rect x="3" y="6" width="13" height="11" rx="2"/><path d="M7 6v11M10 6v11M13 6v11M16 11.5h5M5 21l1.5-4M14 21l-1.5-4M4 21h11"/>',
+  bearing:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="5.5" r="1.1"/><circle cx="12" cy="18.5" r="1.1"/><circle cx="5.5" cy="12" r="1.1"/><circle cx="18.5" cy="12" r="1.1"/>',
+  mixer:'<path d="M3 4h18l-2.5 11h-13z"/><path d="M12 15v5M7 20h10"/><circle cx="9" cy="9.5" r="2"/><circle cx="15" cy="9.5" r="2"/>',
+  power:'<rect x="4" y="6" width="16" height="15" rx="1.5"/><path d="M8 2v4M16 2v4M13 9l-3 4.5h4L11 18"/>',
+  therm:'<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/><path d="M12 9v6"/>',
+  valve:'<path d="M3 8v8l8-4zM21 8v8l-8-4z"/><path d="M12 12V5M9 5h6"/>',
+  ctrl:'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 14l3-4 3 2.5 4-5M8 21h8M12 18v3"/>',
+  gauge:'<path d="M3.34 19a10 10 0 1 1 17.32 0z"/><path d="m12 15 4-5"/>',
+  cpu:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+  droplet:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  // states
+  octagon:'<path d="M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86z"/><path d="M12 8v4M12 16h.01"/>',
+  triangle:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  help:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  checkc:'<circle cx="12" cy="12" r="10"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  xc:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  loader:'<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+  hourglass:'<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+  nosignal:'<path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2.2-1.6M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5a15 15 0 0 1 11.3 3.8"/><path d="m2 2 20 20"/>',
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  // misc
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  listc:'<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  flask:'<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6M16 13H8M16 17H8M10 9H8"/>',
+  usercheck:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/>',
+  user:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  ban:'<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  scale:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1zM2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1z"/><path d="M7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  won:'<circle cx="12" cy="12" r="10"/><path d="m7 8 2 8 3-6 3 6 2-8M6.5 12h11"/>',
+  ruler:'<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
+  truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  stop:'<circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/>',
+  chart:'<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  trend:'<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  cart:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5.1"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  play:'<path d="M6 3l14 9-14 9z" fill="currentColor"/>',
+  arrow:'<path d="M5 12h14M12 5l7 7-7 7"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  // files and tools
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+  map:'<path d="M14.1 6 9.9 4 3 6.5v14l6.9-2.5 4.2 2 6.9-2.5v-14z"/><path d="M9.9 4v14M14.1 6v14"/>',
+  blueprint:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h4M3 15h4M9 3v4M15 3v4"/><circle cx="14" cy="14" r="3.5"/>',
+  code:'<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  table:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  copy:'<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  plusbox:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
+  history:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  filter:'<path d="M22 3H2l8 9.46V19l4 2v-8.54z"/>',
+  columns:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/>',
+  bulb:'<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+  dashed:'<path d="M10.1 2.2a10 10 0 0 1 3.8 0M17.6 3.7a10 10 0 0 1 2.7 2.7M21.8 10.1a10 10 0 0 1 0 3.8M20.3 17.6a10 10 0 0 1-2.7 2.7M13.9 21.8a10 10 0 0 1-3.8 0M6.4 20.3a10 10 0 0 1-2.7-2.7M2.2 13.9a10 10 0 0 1 0-3.8M3.7 6.4a10 10 0 0 1 2.7-2.7"/>',
+  pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  building:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
+  layers:'<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+  line:'<circle cx="5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h2M14.5 12h2"/>',
+  send:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+  chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  back:'<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  ext:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  server:'<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+  lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  // equipment classes
+  winder:'<circle cx="8" cy="12" r="5.5"/><circle cx="8" cy="12" r="1.5"/><path d="M8 6.5h14"/>',
+  coolroll:'<circle cx="9" cy="14" r="6"/><circle cx="9" cy="14" r="1.5"/><path d="M19 2c-.3 1.4-2 2.8-2 4.5a2 2 0 0 0 4 0C21 4.8 19.3 3.4 19 2z"/>',
+  rollmill:'<circle cx="7" cy="12" r="5"/><circle cx="17" cy="12" r="5"/><path d="M7 12h.01M17 12h.01M12 2v5"/>',
+  boiler:'<rect x="5" y="7" width="14" height="15" rx="2"/><path d="M9 2c0 2 2 2 2 4M14 2c0 2 2 2 2 4"/><path d="M12 12c-1.4 1.6-2 2.6-2 3.5a2 2 0 0 0 4 0c0-.9-.6-1.9-2-3.5z"/>',
+  chiller:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 6v12M6.8 9l10.4 6M6.8 15l10.4-6"/>',
+  aircomp:'<rect x="2" y="11" width="14" height="8" rx="4"/><rect x="10" y="4" width="8" height="5" rx="1"/><path d="M14 9v2M18 6.5h3M5 19v3M13 19v3"/>',
+  // measured properties and signal roles
+  flow:'<path d="M2 8h12a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M2 16h8"/>',
+  level:'<path d="M6 3h12v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M6 12h12M9 16h6"/>',
+  rotate:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  weight:'<path d="M6.5 8h11l3 13h-17z"/><circle cx="12" cy="5" r="3"/>',
+  tension:'<path d="M2 12h20M6 8l-4 4 4 4M18 8l4 4-4 4"/>',
+  hash:'<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  wave:'<path d="M2 12c2-6 4-6 5 0s3 6 5 0 3-6 5 0 3 6 5 0"/>',
+  powerbtn:'<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  toggle:'<rect x="2" y="6" width="20" height="12" rx="6"/><circle cx="16" cy="12" r="3"/>',
+  sigma:'<path d="M18 7V4H6l6 8-6 8h12v-3"/>',
+  cmd:'<path d="m9 18 6-6-6-6"/>',
+};
+const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const EQ_IC = { MIXER:'mixer', ROLL_MILL:'rollmill', CALENDER:'roll', COOLING_ROLL:'coolroll', WINDER:'winder', BOILER:'boiler', CHILLER:'chiller', AIR_COMP:'aircomp', SWITCHGEAR:'power' };
+const eqIc = eq => EQ_IC[layoutMap().get(eq)?.equipment_class] || 'factory';
+const PROP_IC = { TEMP:'therm', PRES:'gauge', FLOW:'flow', LEVEL:'level', SPEED:'rotate', POS:'valve', GAP:'ruler', THK:'ruler', WEIGHT:'weight', TENS:'tension', LEN:'ruler', QTY:'hash', VOL:'droplet', CURR:'zap', VOLT:'zap', POWER:'zap', ENERGY:'zap', PF:'zap', VIB:'wave', TORQUE:'rotate', HUM:'droplet', RUN:'powerbtn', CONC:'flask', PH:'flask', VISC:'flask' };
+const ROLE_IC = { PV:'activity', SV:'target', MV:'sliders', MODE:'toggle', STATE:'powerbtn', CMD:'cmd', ALM:'bell', CNT:'hash', TOT:'sigma' };
+const SRCK_IC = { hist:'activity', layout:'map', dwg:'blueprint', plc:'code' };
+const LV_IC = { err:'octagon', warn:'triangle', info:'info' };
+const STEP_IC = { prep:'file', upload:'upload', auto:'sparkle', review:'table', export:'download', dict:'book', tpl:'copy', ext:'plusbox', log:'history' };
+function cellIc(k, v) { if (!v) return ''; const n = k === 'measured_property' ? PROP_IC[v] : k === 'signal_role' ? ROLE_IC[v] : k === 'equipment' ? eqIc(v) : null; return n ? ic(n, 'ci') : ''; }
+const EMBED = (() => { try { return window.self !== window.top; } catch { return true; } })();
+const pad = (n, l) => String(n).padStart(l, '0');
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const rnd = (v, d = 1) => { const m = 10 ** d; return Math.round(v * m) / m; };
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; rows.push(row); row = []; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+function toCSV(rows) {
+  return rows.map(r => r.map(v => { v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+}
+
+/* ================= code lists ================= */
+const CODES = {
+  measured_property: [['TEMP','온도'],['PRES','압력'],['FLOW','유량'],['LEVEL','레벨'],['SPEED','속도'],['POS','위치·개폐'],['GAP','간격'],['THK','두께'],['WEIGHT','중량'],['TENS','장력'],['LEN','길이'],['QTY','수량'],['VOL','체적'],['CURR','전류'],['VOLT','전압'],['POWER','전력'],['ENERGY','전력량'],['PF','역률'],['VIB','진동'],['TORQUE','토크'],['HUM','습도'],['RUN','운전'],['CONC','농도'],['PH','pH'],['VISC','점도']],
+  signal_role: [['PV','측정값'],['SV','설정값'],['MV','조작 출력'],['MODE','운전 모드'],['STATE','운전 상태'],['CMD','명령'],['ALM','경보'],['CNT','계수'],['TOT','누적값']],
+  value_kind: [['ANALOG','아날로그'],['DIGITAL','디지털'],['ENUM','다중 상태'],['COUNTER','계수기'],['TOTALIZER','적산'],['TEXT','문자']],
+  data_type: [['BOOL','참·거짓'],['INT16','정수 16비트'],['INT32','정수 32비트'],['UINT32','부호 없는 정수'],['FLOAT32','실수 32비트'],['FLOAT64','실수 64비트'],['STRING','문자열']],
+  unit: [['Cel','℃'],['bar','bar'],['MPa','MPa'],['kPa','kPa'],['m/min','m/min'],['rpm','rpm'],['A','A'],['V','V'],['kW','kW'],['kWh','kWh'],['m3/h','m³/h'],['Nm3/h','Nm³/h'],['Nm3','Nm³'],['t/h','t/h'],['%','%'],['mm','mm'],['mm/s','mm/s'],['kN','kN'],['m','m'],['ea','개'],['1','무차원'],['-','없음(상태값)']],
+  aggregation: [['AVG','평균'],['SUM','합'],['MAX','최댓값'],['MIN','최솟값'],['LAST','마지막 값'],['DELTA','증가량']],
+  source_system: [['DCS','DCS'],['PLC','PLC'],['SCADA','SCADA'],['EMS','EMS'],['MANUAL','수기 입력']],
+  criticality: [['A','품질·안전 직결'],['B','중요'],['C','일반']],
+  lifecycle: [['ACTIVE','운영'],['TEST','시험'],['INACTIVE','중지'],['RETIRED','폐기']],
+};
+const CODE_NAME = { measured_property:'측정 대상', signal_role:'신호 역할', value_kind:'값 성격', data_type:'데이터 형식', unit:'단위', aggregation:'집계 방법', source_system:'수집 출처', criticality:'중요도', lifecycle:'운영 상태' };
+const UNIT_ALIAS = {'degC':'Cel','℃':'Cel','°C':'Cel','DEGC':'Cel','C':'Cel','BAR':'bar','KW':'kW','kw':'kW','KWH':'kWh','kwh':'kWh','M/MIN':'m/min','RPM':'rpm','AMP':'A','v':'V','M3/H':'m3/h','m³/h':'m3/h','Nm³/h':'Nm3/h','Nm³':'Nm3','PCT':'%','MM':'mm','KN':'kN','EA':'ea','개':'ea'};
+const normUnit = u => { u = String(u ?? '').trim(); return UNIT_ALIAS[u] ?? u; };
+const HIST_DT = { Float32:'FLOAT32', Float64:'FLOAT64', Int16:'INT16', Int32:'INT32', Digital:'BOOL', String:'STRING' };
+const PLC_DT = { BOOL:'BOOL', INT:'INT16', DINT:'INT32', UDINT:'UINT32', WORD:'INT16', REAL:'FLOAT32', LREAL:'FLOAT64', STRING:'STRING' };
+const PIN_ROLE = { PV:'PV', SP:'SV', OUT:'MV' };
+const ALARMS = ['alarm_hh','alarm_h','alarm_l','alarm_ll'];
+const HK = ['site','area','line'];
+const SRC_L = { hist:'Historian', name:'이름 해석', plc:'PLC', dwg:'도면', layout:'평면도', stat:'데이터 통계', rule:'규칙', user:'사용자', template:'템플릿' };
+const srcL = s => SRC_L[s] || s;
+const KIND_L = { equip:'설비', comp:'부품', prop:'측정 대상', role:'신호 역할', detail:'세부 설명' };
+
+/* ================= fields ================= */
+const isAnalogLike = t => ['ANALOG','TOTALIZER','COUNTER'].includes(val(t, 'value_kind'));
+const FIELDS = [
+  { k:'tag_id', l:'태그 ID', g:'식별', ro:'자동으로 붙는 키입니다.', w:72 },
+  { k:'tag_name', l:'태그 이름', g:'식별', ro:'Historian 원본 이름은 바꾸지 않습니다.', w:220, req:1 },
+  { k:'description', l:'설명', g:'식별', t:'text', w:170, req:1 },
+  { k:'site', l:'사업장', g:'위치', ro:'설비를 지정하면 평면도 계층에서 자동으로 정해집니다.', w:58, req:1 },
+  { k:'area', l:'구역', g:'위치', ro:'설비를 지정하면 평면도 계층에서 자동으로 정해집니다.', w:52, req:1 },
+  { k:'line', l:'라인', g:'위치', ro:'설비를 지정하면 평면도 계층에서 자동으로 정해집니다.', w:62, req:1 },
+  { k:'equipment', l:'설비', g:'위치', t:'equip', w:76, req:1 },
+  { k:'component', l:'부품', g:'위치', t:'text', w:80 },
+  { k:'measured_property', l:'측정 대상', g:'신호', t:'code', w:78, req:1 },
+  { k:'signal_role', l:'신호 역할', g:'신호', t:'code', w:66, req:1 },
+  { k:'value_kind', l:'값 성격', g:'신호', t:'code', w:84, req:1 },
+  { k:'data_type', l:'데이터 형식', g:'신호', t:'code', w:76, req:1 },
+  { k:'unit', l:'단위', g:'신호', t:'code', w:56, req:isAnalogLike },
+  { k:'eng_low', l:'범위 하한', g:'범위·경보', t:'num', w:64 },
+  { k:'eng_high', l:'범위 상한', g:'범위·경보', t:'num', w:64 },
+  { k:'alarm_hh', l:'경보 HH', g:'범위·경보', t:'num', w:60, hide:1 },
+  { k:'alarm_h', l:'경보 H', g:'범위·경보', t:'num', w:60, hide:1 },
+  { k:'alarm_l', l:'경보 L', g:'범위·경보', t:'num', w:60, hide:1 },
+  { k:'alarm_ll', l:'경보 LL', g:'범위·경보', t:'num', w:60, hide:1 },
+  { k:'loop_id', l:'제어 루프', g:'연결', t:'text', w:78 },
+  { k:'paired_tag', l:'짝 태그', g:'연결', t:'tag', w:190 },
+  { k:'aggregation', l:'집계', g:'운영', t:'code', w:58 },
+  { k:'scan_sec', l:'주기(초)', g:'운영', t:'num', w:56 },
+  { k:'criticality', l:'중요도', g:'운영', t:'code', w:54 },
+  { k:'source_system', l:'수집 출처', g:'운영', t:'code', w:68, req:1 },
+  { k:'lifecycle', l:'운영 상태', g:'운영', t:'code', w:70, req:1 },
+  { k:'owner', l:'담당자', g:'운영', t:'text', w:80, hide:1 },
+];
+const FD = Object.fromEntries(FIELDS.map(f => [f.k, f]));
+const NUMK = new Set(['eng_low','eng_high','scan_sec',...ALARMS]);
+const NOCONF = new Set(['description','component']);
+function fdOf(k) {
+  if (FD[k]) return FD[k];
+  const e = S.ext.find(x => x.key === k); if (!e) return null;
+  const opts = e.options ? e.options.split(',').map(s => s.trim()).filter(Boolean) : null;
+  return { k, l:e.label, g:'사업장 확장', t: opts ? 'code' : 'text', w:96, ext:true, opts };
+}
+function codesOf(k) {
+  if (k === 'equipment') return layoutRows().map(r => [r.equipment, r.equipment_name]);
+  const fd = fdOf(k); if (fd?.ext) return (fd.opts || []).map(o => [o, '']);
+  return CODES[k] || [];
+}
+const codeLabel = (k, v) => (codesOf(k).find(c => c[0] === v) || [])[1] || '';
+function codeFromInput(k, v) {
+  const s = String(v).trim(); if (!s) return '';
+  const cs = codesOf(k);
+  const hit = cs.find(c => c[0] === s) || cs.find(c => c[0].toLowerCase() === s.toLowerCase()) || cs.find(c => c[1] && c[1] === s);
+  return hit ? hit[0] : (k === 'unit' ? normUnit(s) : s);
+}
+function val(t, k) { if (k === 'tag_id') return t.id; if (k === 'tag_name') return t.name; return t.f[k]?.v ?? ''; }
+function isReq(t, k) { const fd = fdOf(k); if (!fd?.req) return false; return typeof fd.req === 'function' ? fd.req(t) : true; }
+
+/* ================= virtual sample: plant ================= */
+const SITE = { code:'P01', name:'가상 1공장' };
+// area, area name, line, line name, equipment, name, class, x, y, w, h (m on the floor plan)
+const PLAN = [
+  ['MIX','배합','MIX01','배합 1라인','BNBRY','반바리 믹서','MIXER',4,9,14,11],
+  ['MIX','배합','MIX01','배합 1라인','MXROL','믹싱롤','ROLL_MILL',4,25,14,8],
+  ['CAL','압연','CAL01','카렌다 1라인','WRMRL1','워밍롤 1','ROLL_MILL',30,7,11,8],
+  ['CAL','압연','CAL01','카렌다 1라인','CALND1','카렌다 1','CALENDER',44,6,17,10],
+  ['CAL','압연','CAL01','카렌다 1라인','COOLR1','냉각롤 1','COOLING_ROLL',64,7,11,8],
+  ['CAL','압연','CAL01','카렌다 1라인','WINDR1','와인더 1','WINDER',78,7,10,8],
+  ['CAL','압연','CAL02','카렌다 2라인','WRMRL2','워밍롤 2','ROLL_MILL',30,24,11,8],
+  ['CAL','압연','CAL02','카렌다 2라인','CALND2','카렌다 2','CALENDER',44,23,17,10],
+  ['CAL','압연','CAL02','카렌다 2라인','COOLR2','냉각롤 2','COOLING_ROLL',64,24,11,8],
+  ['CAL','압연','CAL02','카렌다 2라인','WINDR2','와인더 2','WINDER',78,24,10,8],
+  ['UTL','유틸리티','UTL01','유틸리티','BOILR','보일러','BOILER',99,6,15,8],
+  ['UTL','유틸리티','UTL01','유틸리티','CHLR','냉동기','CHILLER',99,16,15,7],
+  ['UTL','유틸리티','UTL01','유틸리티','AIRC','공기압축기','AIR_COMP',99,25,15,6],
+  ['UTL','유틸리티','UTL01','유틸리티','MCC1','수전반','SWITCHGEAR',99,33,15,5],
+];
+const EQBASE = { BNBRY:10, MXROL:30, WRMRL1:110, CALND1:130, COOLR1:160, WINDR1:180, WRMRL2:210, CALND2:230, COOLR2:260, WINDR2:280, BOILR:410, CHLR:430, AIRC:450, MCC1:470 };
+const RUN = ['RUN_STATE','운전 상태','RUN','STATE','-',0,1,null];
+// [suffix, description, property, role, unit, low, high, ISA letters, instrument group]
+const CLASS_SPEC = {
+  CALENDER: () => [
+    ...[1,2,3,4].flatMap(r => [
+      [`ROLL_0${r}_RET_TEMP_PV`, `${r}번 롤 환수 온도`, 'TEMP','PV','Cel',0,200,'TIC','L'+r],
+      [`ROLL_0${r}_RET_TEMP_SV`, `${r}번 롤 환수 온도 설정`, 'TEMP','SV','Cel',0,200,'TIC','L'+r],
+      [`ROLL_0${r}_RET_TEMP_MV`, `${r}번 롤 온도 제어 출력`, 'TEMP','MV','%',0,100,'TIC','L'+r],
+      [`ROLL_0${r}_GAP_PV`, `${r}번 롤 간격`, 'GAP','PV','mm',0,5,'ZT','G'+r],
+    ]),
+    ['MAIN_SPD_PV','주 속도','SPEED','PV','m/min',0,60,'SIC','S'],
+    ['MAIN_SPD_SV','주 속도 설정','SPEED','SV','m/min',0,60,'SIC','S'],
+    ['MAIN_MTR_CURR_PV','주 모터 전류','CURR','PV','A',0,400,'IT','I'],
+    RUN,
+    ['ENERGY_TOT','전력량 누적','ENERGY','TOT','kWh',null,null,null],
+  ],
+  MIXER: () => [
+    ['MX_TEMP_PV','혼련 온도','TEMP','PV','Cel',0,200,'TT','T'],
+    ['RAM_PRES_PV','램 압력','PRES','PV','bar',0,10,'PIC','P'],
+    ['RAM_PRES_SV','램 압력 설정','PRES','SV','bar',0,10,'PIC','P'],
+    ['ROTOR_SPD_PV','로터 속도','SPEED','PV','rpm',0,80,'SIC','S'],
+    ['ROTOR_SPD_SV','로터 속도 설정','SPEED','SV','rpm',0,80,'SIC','S'],
+    ['MTR_CURR_PV','모터 전류','CURR','PV','A',0,1200,'IT','I'],
+    ['MTR_POWER_PV','모터 전력','POWER','PV','kW',0,1500,'JT','J'],
+    ['BATCH_CNT','배치 수','QTY','CNT','ea',null,null,null],
+    RUN,
+    ['DOOR_STATE','투입구 열림','POS','STATE','-',0,1,null],
+    ['ENERGY_TOT','전력량 누적','ENERGY','TOT','kWh',null,null,null],
+  ],
+  ROLL_MILL: () => [
+    ['ROLL_TEMP_PV','롤 온도','TEMP','PV','Cel',0,150,'TIC','L'],
+    ['ROLL_TEMP_SV','롤 온도 설정','TEMP','SV','Cel',0,150,'TIC','L'],
+    ['ROLL_SPD_PV','롤 속도','SPEED','PV','m/min',0,40,'ST','S'],
+    ['MTR_CURR_PV','모터 전류','CURR','PV','A',0,300,'IT','I'],
+    RUN,
+  ],
+  COOLING_ROLL: () => [
+    ...[1,2,3].map(r => [`ROLL_0${r}_TEMP_PV`, `${r}번 냉각롤 온도`, 'TEMP','PV','Cel',0,100,'TT','T'+r]),
+    ['CW_FLOW_PV','냉각수 유량','FLOW','PV','m3/h',0,50,'FT','F'],
+    ['CW_TEMP_PV','냉각수 온도','TEMP','PV','Cel',0,50,'TT','C'],
+  ],
+  WINDER: () => [
+    ['TENS_PV','권취 장력','TENS','PV','kN',0,5,'WIC','W'],
+    ['TENS_SV','권취 장력 설정','TENS','SV','kN',0,5,'WIC','W'],
+    ['SPD_PV','권취 속도','SPEED','PV','m/min',0,60,'ST','S'],
+    ['LEN_CNT','권취 길이','LEN','CNT','m',null,null,null],
+    RUN,
+  ],
+  BOILER: () => [
+    ['STM_PRES_PV','스팀 압력','PRES','PV','bar',0,15,'PIC','P'],
+    ['STM_PRES_SV','스팀 압력 설정','PRES','SV','bar',0,15,'PIC','P'],
+    ['STM_FLOW_PV','스팀 유량','FLOW','PV','t/h',0,10,'FT','F'],
+    ['GAS_FLOW_PV','LNG 유량','FLOW','PV','Nm3/h',0,800,'FT','G'],
+    ['GAS_TOT','LNG 사용량 누적','VOL','TOT','Nm3',null,null,null],
+    RUN,
+  ],
+  CHILLER: () => [
+    ['CHW_SUP_TEMP_PV','냉수 공급 온도','TEMP','PV','Cel',0,30,'TIC','L'],
+    ['CHW_SUP_TEMP_SV','냉수 공급 온도 설정','TEMP','SV','Cel',0,30,'TIC','L'],
+    ['CHW_RET_TEMP_PV','냉수 환수 온도','TEMP','PV','Cel',0,30,'TT','R'],
+    ['POWER_PV','소비 전력','POWER','PV','kW',0,500,'JT','J'],
+    ['ENERGY_TOT','전력량 누적','ENERGY','TOT','kWh',null,null,null],
+  ],
+  AIR_COMP: () => [
+    ['AIR_PRES_PV','토출 압력','PRES','PV','bar',0,10,'PIC','P'],
+    ['AIR_PRES_SV','토출 압력 설정','PRES','SV','bar',0,10,'PIC','P'],
+    ['POWER_PV','소비 전력','POWER','PV','kW',0,300,'JT','J'],
+    ['ENERGY_TOT','전력량 누적','ENERGY','TOT','kWh',null,null,null],
+    RUN,
+  ],
+  SWITCHGEAR: () => [
+    ['MAIN_VOLT_PV','수전 전압','VOLT','PV','V',0,24000,'ET','E'],
+    ['MAIN_CURR_PV','수전 전류','CURR','PV','A',0,1000,'IT','I'],
+    ['MAIN_POWER_PV','수전 전력','POWER','PV','kW',0,8000,'JT','J'],
+    ['MAIN_PF_PV','역률','PF','PV','1',0,1,'JT','Q'],
+    ['MAIN_ENERGY_TOT','수전 전력량 누적','ENERGY','TOT','kWh',null,null,null],
+  ],
+};
+// legacy names kept by the plant (they do not follow the naming rule)
+const LEGACY = {
+  MXROL: { ROLL_TEMP_PV:'MR1_TT01', ROLL_TEMP_SV:'MR1_TC01_SP', ROLL_SPD_PV:'MR1_SPD', MTR_CURR_PV:'MR1_AMP', RUN_STATE:'MR1_RUN' },
+  BNBRY: { RAM_PRES_PV:'BNBRY_RAM_PRS_PV', RAM_PRES_SV:'BNBRY_RAM_PRS_SV' },
+};
+const DEFAULT_DICT = [
+  ['ROLL','comp','ROLL','롤'],['MTR','comp','MTR','모터'],['RAM','comp','RAM','램'],['ROTOR','comp','ROTOR','로터'],['DOOR','comp','DOOR','투입구'],
+  ['MAIN','comp','MAIN','주'],['STM','comp','STM','스팀'],['GAS','comp','GAS','LNG'],['AIR','comp','AIR','압축공기'],
+  ['RET','detail','RET','환수'],['SUP','detail','SUP','공급'],['MX','detail','MX','혼련'],
+  ['TEMP','prop','TEMP',''],['PRES','prop','PRES',''],['FLOW','prop','FLOW',''],['SPD','prop','SPEED','속도'],['CURR','prop','CURR',''],
+  ['POWER','prop','POWER',''],['ENERGY','prop','ENERGY',''],['GAP','prop','GAP',''],['TENS','prop','TENS',''],['LEN','prop','LEN',''],
+  ['VOLT','prop','VOLT',''],['PF','prop','PF',''],['RUN','prop','RUN',''],['BATCH','prop','QTY','배치'],
+  ['PV','role','PV',''],['SV','role','SV',''],['SP','role','SV','설정값 별칭'],['MV','role','MV',''],['OP','role','MV','출력 별칭'],['OUT','role','MV','출력 별칭'],
+  ['STATE','role','STATE',''],['STS','role','STATE','상태 별칭'],['CNT','role','CNT',''],['TOT','role','TOT',''],
+].map(([tk,kind,v,l]) => ({ tk, kind, v, l, o:'기본' }));
+// the drawing author knows these words; the plant dictionary does not yet
+const FULL_DICT = new Map([...DEFAULT_DICT, { tk:'CW', kind:'comp', v:'CW' }, { tk:'CHW', kind:'comp', v:'CHW' }].map(d => [d.tk, d]));
+
+function genProfile(r, name, kind, role, lo, hi) {
+  const n = 72, pts = []; let lastDays = 0;
+  const L = lo ?? 0, span = (hi ?? 100) - L;
+  if (kind === 'DIGITAL') { let v = 1; for (let i = 0; i < n; i++) { if (r() < .07) v = 1 - v; pts.push(v); } }
+  else if (kind === 'TOTALIZER') { let v = Math.round(20000 + 80000 * r()); for (let i = 0; i < n; i++) { v += 40 + Math.round(30 * r()); pts.push(v); } }
+  else if (kind === 'COUNTER') { let v = 0; for (let i = 0; i < n; i++) { v += 1 + Math.floor(r() * 3); if (i % 23 === 22) v = 0; pts.push(v); } }
+  else if (role === 'SV') { let v = L + span * (.45 + .1 * r()); for (let i = 0; i < n; i++) { if (r() < .05) v = L + span * (.4 + .2 * r()); pts.push(rnd(v, 2)); } }
+  else if (role === 'MV') { let v = 50; for (let i = 0; i < n; i++) { v = Math.min(85, Math.max(15, v + (r() - .5) * 8)); pts.push(rnd(v, 2)); } }
+  else { let v = L + span * (.42 + .16 * r()); for (let i = 0; i < n; i++) { v = Math.min(L + span * .78, Math.max(L + span * .22, v + (r() - .5) * span * .03)); pts.push(rnd(v, 3)); } }
+  if (name === 'MCC1_MAIN_PF_PV') for (let i = 0; i < n; i++) pts[i] = rnd(.9 + .07 * r(), 3);
+  if (name === 'COOLR1_ROLL_02_TEMP_PV') for (let i = 52; i < 62; i++) pts[i] = rnd(104 + 16 * r(), 1);
+  if (name === 'COOLR2_CW_TEMP_PV') { lastDays = 45; for (let i = 20; i < n; i++) pts[i] = null; }
+  const vs = pts.filter(v => v != null);
+  const d = vs.slice(1).map((v, i) => v - vs[i]);
+  const resets = d.filter(x => x < 0).length;
+  const mono = d.every(x => x >= 0) && d.some(x => x > 0);
+  const distinct = new Set(vs.map(v => rnd(v, 3))).size;
+  const inc = d.filter(x => x > 0).length / Math.max(1, d.length);
+  const sk = (distinct <= 2 && vs.every(v => v === 0 || v === 1)) ? 'DIGITAL' : (mono && inc > .8) ? 'TOTALIZER' : (resets > 0 && inc > .8) ? 'COUNTER' : 'ANALOG';
+  return { pts, min: Math.min(...vs), max: Math.max(...vs), mean: vs.reduce((a, b) => a + b, 0) / vs.length, distinct, resets, kind: sk, lastDays };
+}
+
+function genSample() {
+  const r = rng(20261128);
+  const layout = [], dwg = [], plc = [], hist = [], prof = new Map();
+  for (const [area, areaName, line, lineName, eq, eqName, cls, x, y, w, h] of PLAN) {
+    layout.push({ site:SITE.code, site_name:SITE.name, area, area_name:areaName, line, line_name:lineName, equipment:eq, equipment_name:eqName, equipment_class:cls, x, y, w, h, note:'' });
+    const base = EQBASE[eq], grp = {}, done = {}; let n = 0;
+    const hasPlc = area !== 'UTL', hasDwg = eq !== 'MCC1';
+    CLASS_SPEC[cls]().forEach((s, i) => {
+      const [sfx, desc, prop, role, unit, lo, hi, isa, g] = s;
+      let inst = ''; if (isa) { if (!grp[g]) grp[g] = `${isa}-${pad(base + (++n), 4)}`; inst = grp[g]; }
+      const name = LEGACY[eq]?.[sfx] || `${eq}_${sfx}`;
+      const kind = role === 'STATE' ? 'DIGITAL' : role === 'TOT' ? 'TOTALIZER' : role === 'CNT' ? 'COUNTER' : 'ANALOG';
+      let hu = unit === 'Cel' ? (eq === 'BNBRY' ? '℃' : 'degC') : unit === '-' ? '' : unit;
+      if (eq.startsWith('COOLR')) hu = '';
+      if (eq === 'CHLR' && sfx === 'POWER_PV') hu = 'W';
+      let zero = '', span = '';
+      if (area === 'CAL' && !eq.startsWith('WINDR') && lo != null && kind === 'ANALOG') { zero = lo; span = hi - lo; }
+      if (eq === 'CALND2' && sfx === 'ROLL_03_RET_TEMP_PV') span = 250;
+      hist.push({ tag_name:name, description: eq === 'WRMRL2' ? '' : `${eqName} ${desc}`, unit:hu,
+        data_type: kind === 'DIGITAL' ? 'Digital' : kind === 'TOTALIZER' ? 'Float64' : kind === 'COUNTER' ? 'Int32' : 'Float32',
+        zero, span, scan_sec: area === 'CAL' ? 1 : area === 'MIX' ? 2 : eq === 'MCC1' ? 60 : 5,
+        point_source: area === 'CAL' ? 'DCS' : area === 'MIX' ? 'PLC' : eq === 'MCC1' ? 'EMS' : 'SCADA', status:'ACTIVE' });
+      prof.set(name, genProfile(r, name, kind, role, lo, hi));
+      if (hasPlc) {
+        let pin = isa && isa.endsWith('IC') ? ({ PV:'PV', SV:'SP', MV:'OUT' }[role] || '') : '';
+        if (eq === 'WRMRL2' && sfx === 'ROLL_TEMP_SV') pin = 'PV'; // wiring mistake in the PLC export
+        plc.push({ system: area === 'CAL' ? 'DCS' : 'PLC', plc: area === 'CAL' ? 'DCS-CAL' : 'PLC-MIX01', block:`FB_${eq}`, symbol:`${eq}.${sfx}`,
+          address: area === 'CAL' ? `${eq}:${pad(i + 1, 3)}` : (kind === 'DIGITAL' ? `%MX${base}.${i}` : `%MD${base * 10 + i * 4}`),
+          data_type: kind === 'DIGITAL' ? 'BOOL' : kind === 'TOTALIZER' ? 'LREAL' : kind === 'COUNTER' ? 'DINT' : 'REAL',
+          comment:`${eqName} ${desc}`, hist_tag:name, instrument_no:inst, pid_pin:pin, note:'' });
+      }
+      if (hasDwg && isa && !done[inst]) {
+        done[inst] = 1;
+        const al = role === 'PV' && (prop === 'TEMP' || prop === 'PRES') ? { alarm_hh: rnd(hi * .95, 1), alarm_h: rnd(hi * .85, 1) } : {};
+        const comp = parseName(sfx, FULL_DICT, new Map()).component || '';
+        dwg.push({ instrument_no:inst, loop_id: isa.endsWith('IC') ? inst : '', equipment:eq, component:comp, measured_property:prop, unit,
+          eng_low:lo, eng_high:hi, alarm_hh:al.alarm_hh ?? '', alarm_h:al.alarm_h ?? '', alarm_l:'', alarm_ll:'',
+          note: cls === 'WINDER' && g === 'W' ? '추정: eng_high (도면 글자 흐림)' : '' });
+      }
+    });
+  }
+  // tags with address-like names: nothing but the description tells where they belong
+  hist.push({ tag_name:'AI_0417', description:'카렌다2 구동부 진동', unit:'mm/s', data_type:'Float32', zero:0, span:20, scan_sec:1, point_source:'DCS', status:'ACTIVE' });
+  hist.push({ tag_name:'AI_0418', description:'와인더1 베어링 온도', unit:'degC', data_type:'Float32', zero:0, span:120, scan_sec:1, point_source:'DCS', status:'ACTIVE' });
+  prof.set('AI_0417', genProfile(r, 'AI_0417', 'ANALOG', 'PV', 0, 20));
+  prof.set('AI_0418', genProfile(r, 'AI_0418', 'ANALOG', 'PV', 0, 120));
+  hist.push({ ...hist.find(h => h.tag_name === 'MCC1_MAIN_PF_PV') }); // duplicated row in the export
+  dwg.push({ instrument_no:'TT-0999', loop_id:'', equipment:'WRMRL1', component:'', measured_property:'TEMP', unit:'degree', eng_low:0, eng_high:150, alarm_hh:'', alarm_h:'', alarm_l:'', alarm_ll:'', note:'' });
+  return { layout, dwg, plc, hist, prof };
+}
+
+/* ================= upload sources ================= */
+const SRC = {
+  hist: { n:1, name:'Historian 태그 목록', from:'Historian 관리 도구의 태그 내보내기 파일', ai:false, unit:'태그', key:'tag_name',
+    orig:'Historian 태그 속성 내보내기',
+    cols:[['tag_name',1,'태그 이름. 원본 그대로'],['description',0,'설명'],['unit',0,'공학 단위. 원본 표기 그대로 (예: degC)'],['data_type',0,'Float32, Float64, Int32, Digital'],['zero',0,'범위 시작값'],['span',0,'범위 폭 (상한 = zero + span)'],['scan_sec',0,'수집 주기 (초)'],['point_source',0,'DCS, PLC, SCADA, EMS'],['status',0,'ACTIVE 또는 INACTIVE']],
+    codeCols:[], rules:[] },
+  layout: { n:2, name:'평면도 → 공정 계층·설비 목록', from:'공장 평면도 (PDF, 이미지, CAD 출력)', ai:true, unit:'설비', key:'equipment',
+    orig:'공장 평면도',
+    cols:[['site',1,'사업장 코드'],['site_name',0,'사업장 이름'],['area',1,'구역 코드'],['area_name',0,'구역 이름'],['line',1,'라인 코드'],['line_name',0,'라인 이름'],['equipment',1,'설비 코드. 태그 이름 앞부분과 같게'],['equipment_name',0,'설비 이름'],['equipment_class',0,'설비 종류 (같은 종류끼리 템플릿을 씁니다)'],['x',0,'평면도 왼쪽 위 기준 가로 위치 (m)'],['y',0,'세로 위치 (m)'],['w',0,'가로 길이 (m)'],['h',0,'세로 길이 (m)'],['note',0,'메모. 추정한 값은 "추정: 열이름"']],
+    codeCols:[], rules:['설비 코드는 영문 대문자와 숫자로, 현장에서 태그 이름 앞에 붙이는 약어와 같게 쓴다.','같은 형식의 설비는 equipment_class를 같게 쓴다 (예: CALENDER).','도면에 축척이 없으면 x, y, w, h는 비운다.'] },
+  dwg: { n:3, name:'설비 도면 → 계기 목록', from:'P&ID, 기계 도면, 계기 리스트', ai:true, unit:'계기', key:'instrument_no',
+    orig:'P&ID · 기계 도면',
+    cols:[['instrument_no',1,'계기 번호. 도면 표기 그대로 (예: TIC-0131)'],['loop_id',0,'제어 루프면 루프 번호'],['equipment',1,'설비 코드 (평면도 양식과 같은 값)'],['component',0,'부품 (예: ROLL_01, MTR)'],['measured_property',1,'측정 대상 코드'],['unit',0,'단위 코드'],['eng_low',0,'계측 범위 하한'],['eng_high',0,'계측 범위 상한'],['alarm_hh',0,'경보 HH'],['alarm_h',0,'경보 H'],['alarm_l',0,'경보 L'],['alarm_ll',0,'경보 LL'],['note',0,'메모. 추정한 값은 "추정: 열이름"']],
+    codeCols:['measured_property','unit'], rules:['계기 기호 첫 글자(ISA-5.1)로 측정 대상을 정한다: T 온도, P 압력, F 유량, L 레벨, S 속도, I 전류, J 전력, W 중량·장력, Z 위치.','제어 루프(TIC, PIC 등)는 루프 하나를 한 행으로 적는다.'] },
+  plc: { n:4, name:'PLC·DCS 프로그램 → 신호 목록', from:'PLC 프로그램 내보내기 (L5X, TIA Portal XML, 주석 CSV) 또는 DCS 태그 DB', ai:true, unit:'신호', key:'symbol',
+    orig:'PLC 프로그램',
+    cols:[['system',0,'DCS 또는 PLC'],['plc',0,'제어기 이름'],['block',0,'프로그램 블록 (예: FB_CALND1)'],['symbol',1,'심볼 이름'],['address',0,'주소'],['data_type',0,'BOOL, INT, DINT, REAL, LREAL'],['comment',0,'주석'],['hist_tag',0,'연결된 Historian 태그 이름'],['instrument_no',0,'연결된 계기 번호'],['pid_pin',0,'PID 블록 연결: PV(측정 입력), SP(설정), OUT(출력)'],['note',0,'메모']],
+    codeCols:[], rules:['Historian에 기록되는 신호만 적고, hist_tag에 Historian 태그 이름을 적는다.','PID 블록의 측정 입력은 PV, 설정값은 SP, 출력은 OUT을 pid_pin에 적는다.','블록 이름은 FB_ 뒤에 설비 코드가 오도록 원본 그대로 적는다.'] },
+};
+const SRC_KEYS = ['hist','layout','dwg','plc'];
+const PLC_TYPES = new Set(Object.keys(PLC_DT));
+
+function validateRows(key, header, rows) {
+  const s = SRC[key]; const msgs = []; const ok = []; const bad = [];
+  const missCols = s.cols.filter(c => c[1] && !header.includes(c[0])).map(c => c[0]);
+  if (missCols.length) return { fatal:`필수 열이 없습니다: ${missCols.join(', ')}`, msgs:[], ok:[], bad:[] };
+  const seen = new Set();
+  rows.forEach((o, i) => {
+    const line = i + 2; const e = [], w = [];
+    for (const [c, req] of s.cols) if (req && !String(o[c] ?? '').trim()) e.push(`${c} 비어 있음`);
+    const num = c => { const v = String(o[c] ?? '').trim(); if (v !== '' && isNaN(+v)) e.push(`${c} '${v}'는 숫자가 아님`); };
+    if (key === 'hist') {
+      if (o.data_type && !HIST_DT[o.data_type]) w.push(`data_type '${o.data_type}'를 알 수 없음`);
+      const u = normUnit(o.unit); if (u && !codesOf('unit').some(c => c[0] === u)) w.push(`단위 '${o.unit}'는 코드 목록에 없어 그대로 둡니다`);
+      ['zero','span','scan_sec'].forEach(num);
+    }
+    if (key === 'layout') ['x','y','w','h'].forEach(num);
+    if (key === 'dwg') {
+      if (o.measured_property && !CODES.measured_property.some(c => c[0] === o.measured_property)) e.push(`측정 대상 '${o.measured_property}'는 코드 목록에 없음`);
+      const u = normUnit(o.unit); if (u && !CODES.unit.some(c => c[0] === u)) e.push(`단위 '${o.unit}'는 코드 목록에 없음`);
+      ['eng_low','eng_high',...ALARMS].forEach(num);
+      if (/추정/.test(o.note || '')) w.push(`추정 값 있음: ${o.note}`);
+    }
+    if (key === 'plc') {
+      if (o.data_type && !PLC_TYPES.has(o.data_type)) w.push(`data_type '${o.data_type}'를 알 수 없음`);
+      if (o.pid_pin && !PIN_ROLE[o.pid_pin]) e.push(`pid_pin '${o.pid_pin}'는 PV, SP, OUT 중 하나여야 함`);
+    }
+    const kv = String(o[s.key] ?? '').trim();
+    if (kv && seen.has(kv)) { w.push(`${s.key} '${kv}' 중복. 뒤 행은 버립니다`); }
+    e.forEach(m => msgs.push({ line, lv:'err', msg:m }));
+    w.forEach(m => msgs.push({ line, lv:'warn', msg:m }));
+    if (e.length || (kv && seen.has(kv))) bad.push({ line, o, why:[...e, ...w].join(' / ') });
+    else { ok.push(o); seen.add(kv); }
+  });
+  return { msgs, ok, bad };
+}
+function ingest(key, text, fileName) {
+  const raw = parseCSV(text);
+  if (!raw.length) { S.up[key] = { file:fileName, fatal:'빈 파일입니다.', rows:[], msgs:[], bad:[], total:0 }; return; }
+  const header = raw[0].map(h => h.trim().toLowerCase());
+  const rows = raw.slice(1).map(r => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? '').trim()])));
+  const v = validateRows(key, header, rows);
+  S.up[key] = { file:fileName, total:rows.length, rows:v.ok, msgs:v.msgs, bad:v.bad, fatal:v.fatal || '', at:Date.now() };
+  LMAP = null;
+}
+
+/* ================= state ================= */
+const LS = 'tagMetaGuide.v1';
+const SAMPLE = genSample();
+const PROFILE = SAMPLE.prof;
+function fresh() {
+  return { view:'prep', up:{}, dict: DEFAULT_DICT.map(d => ({ ...d })), tags:[], log:[], redo:[], ext:[], ran:false, sum:null,
+    order: FIELDS.map(f => f.k), hidden: FIELDS.filter(f => f.hide).map(f => f.k), mOpen:true, floor:0, seen:{} };
+}
+function load() { try { const s = JSON.parse(localStorage.getItem(LS)); return s && s.order ? s : null; } catch { return null; } }
+let S = load() || fresh();
+let saveT = 0;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch { /* storage may be blocked */ } }, 250); }
+let IDX = new Map(), NAMES = new Set(), ISS = new Map(), ERRK = new Map(), LMAP = null;
+function layoutRows() { return S.up.layout?.rows || []; }
+function layoutMap() { if (!LMAP) LMAP = new Map(layoutRows().map(r => [r.equipment, r])); return LMAP; }
+function reindex() { IDX = new Map(S.tags.map(t => [t.id, t])); NAMES = new Set(S.tags.map(t => t.name)); }
+function dictMap() { return new Map(S.dict.map(d => [d.tk.toUpperCase(), d])); }
+
+/* ================= name parser ================= */
+const ISA_RE = /^([TPFLSIEJWZ])(T|I|C|IC)\d+$/;
+const ISA_PROP = { T:'TEMP', P:'PRES', F:'FLOW', L:'LEVEL', S:'SPEED', I:'CURR', E:'VOLT', J:'POWER', W:'TENS', Z:'POS' };
+function canonTok(tk) { const m = tk.match(ISA_RE); return m ? m[1] + m[2] : tk; }
+function parseName(name, dict, eqMap) {
+  const toks = String(name).toUpperCase().split(/[_\-.]+/).filter(Boolean);
+  const r = { unk:[], detail:[], equipment:'', component:'', prop:'', role:'' };
+  for (let i = 0; i < toks.length; i++) {
+    const tk = toks[i];
+    if (!r.equipment && eqMap.has(tk)) { r.equipment = tk; continue; }
+    const d = dict.get(tk) || dict.get(canonTok(tk));
+    if (d) {
+      if (d.kind === 'equip') { if (!r.equipment) r.equipment = d.v; }
+      else if (d.kind === 'comp') { let v = d.v; if (/^\d+$/.test(toks[i + 1] || '')) v += '_' + toks[++i]; r.component = r.component ? r.component + '_' + v : v; }
+      else if (d.kind === 'prop') r.prop = d.v;
+      else if (d.kind === 'role') r.role = d.v;
+      else if (d.kind === 'detail') r.detail.push(d.v);
+      continue;
+    }
+    if (/^\d+$/.test(tk)) continue;
+    r.unk.push(canonTok(tk));
+  }
+  return r;
+}
+
+/* ================= auto-assignment engine ================= */
+function cf(row, col, base) {
+  const n = row.note || '';
+  if (!/추정/.test(n)) return base;
+  return (n.includes(col) || !/추정\s*:/.test(n)) ? rnd(base * .6, 2) : base;
+}
+function combine(k, list) {
+  if (!list || !list.length) return null;
+  const key = v => NUMK.has(k) ? String(+v) : v;
+  const groups = new Map();
+  for (const c of list) { const g = key(c.v); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  const arr = [...groups.values()].map(g => { g.sort((a, b) => b.conf - a.conf); return { v:g[0].v, srcs:g, conf:g[0].conf }; }).sort((a, b) => b.conf - a.conf);
+  const top = arr[0], n = top.srcs.length;
+  let conf = top.conf; if (n > 1) conf = Math.min(.99, conf + .04 * n);
+  const f = { v: NUMK.has(k) ? String(+top.v) : top.v, src: top.srcs[0].src, conf: rnd(conf, 2) };
+  if (n > 1) f.also = top.srcs.slice(1).map(s => s.src);
+  if (arr.length > 1 && !NOCONF.has(k)) {
+    f.conf = .45;
+    f.alt = arr.slice(1).map(a => ({ v: NUMK.has(k) ? String(+a.v) : a.v, src:a.srcs[0].src, conf:a.conf, note:a.srcs[0].note || '' }));
+    if (top.srcs[0].note) f.note = top.srcs[0].note;
+  }
+  return f;
+}
+function setHierFromEq(t) {
+  const eq = t.f.equipment?.v; const r = eq && layoutMap().get(eq);
+  for (const k of HK) { if (r) t.f[k] = { v:r[k], src:'layout', conf: Math.min(.95, t.f.equipment.conf) }; else delete t.f[k]; }
+}
+function runPipeline() {
+  LMAP = null;
+  const hist = S.up.hist?.rows || [];
+  const eqMap = layoutMap();
+  const plcRows = S.up.plc?.rows || [], dwgRows = S.up.dwg?.rows || [];
+  const plcByTag = new Map(), plcByInst = new Map();
+  for (const p of plcRows) {
+    if (p.hist_tag) plcByTag.set(p.hist_tag, p);
+    if (p.instrument_no) { if (!plcByInst.has(p.instrument_no)) plcByInst.set(p.instrument_no, []); plcByInst.get(p.instrument_no).push(p); }
+  }
+  const dwgByInst = new Map(dwgRows.map(d => [d.instrument_no, d]));
+  const dict = dictMap();
+  const prev = new Map(S.tags.map(t => [t.name, t]));
+  const histNames = new Set(hist.map(h => h.tag_name));
+  const sum = { n:hist.length, nameFull:0, namePart:0, nameNone:0, plc:0, dwg:0, layout:0, stat:0, conflict:0 };
+  const tags = hist.map((h, i) => {
+    const P = prev.get(h.tag_name);
+    const t = { id: P?.id || 'T' + pad(i + 1, 5), name: h.tag_name, f:{}, review: P?.review || '후보', unk:[], parsed:null, raw:{ hist:h } };
+    const C = {};
+    const add = (k, v, src, conf, note) => { if (v == null) return; v = String(v).trim(); if (v === '') return; (C[k] ??= []).push({ v, src, conf, note }); };
+    const pick = k => combine(k, C[k]);
+    // 1. Historian tag list
+    add('description', h.description, 'hist', .9);
+    add('unit', normUnit(h.unit), 'hist', .85);
+    add('data_type', HIST_DT[h.data_type], 'hist', .85);
+    if (h.data_type === 'Digital') add('value_kind', 'DIGITAL', 'hist', .8);    if (h.zero !== '' && h.span !== '' && h.zero != null && h.span != null && !isNaN(+h.zero) && !isNaN(+h.span)) {
+      add('eng_low', +h.zero, 'hist', .85); add('eng_high', +h.zero + +h.span, 'hist', .85);
+    }
+    add('scan_sec', h.scan_sec, 'hist', .9);
+    add('source_system', h.point_source, 'hist', .9);
+    add('lifecycle', h.status, 'hist', .9);
+    // 2. name parsing with the abbreviation dictionary
+    const p = parseName(h.tag_name, dict, eqMap); t.unk = p.unk; t.parsed = p;
+    const nc = p.unk.length ? .55 : .75;
+    if (!p.unk.length) sum.nameFull++; else if (p.equipment || p.prop || p.role) sum.namePart++; else sum.nameNone++;
+    add('equipment', p.equipment, 'name', nc); add('component', p.component, 'name', nc);
+    add('measured_property', p.prop, 'name', nc); add('signal_role', p.role, 'name', nc);
+    // 3. PLC / DCS signal list
+    const pr = plcByTag.get(h.tag_name); let pin = '';
+    if (pr) {
+      sum.plc++; t.raw.plc = pr;
+      add('description', pr.comment, 'plc', .7);
+      add('data_type', PLC_DT[pr.data_type], 'plc', .95);
+      add('source_system', pr.system, 'plc', .95);
+      if (PLC_DT[pr.data_type] === 'BOOL') add('value_kind', 'DIGITAL', 'plc', .9);
+      const be = String(pr.block || '').replace(/^FB_/i, '').toUpperCase();
+      if (eqMap.has(be)) add('equipment', be, 'plc', .8);
+      pin = pr.pid_pin || '';
+      if (pin) {
+        add('signal_role', PIN_ROLE[pin], 'plc', .95);
+        add('loop_id', pr.instrument_no, 'plc', .95);
+        const want = pin === 'PV' ? 'SP' : 'PV';
+        const m = (plcByInst.get(pr.instrument_no) || []).find(x => x !== pr && x.pid_pin === want && histNames.has(x.hist_tag));
+        if (m) add('paired_tag', m.hist_tag, 'plc', .95);
+      }
+    }
+    // 4. instrument list from drawings (via PLC instrument number, else via the parsed name)
+    let d = pr?.instrument_no && dwgByInst.get(pr.instrument_no), viaName = false;
+    if (!d && p.equipment && p.prop && (p.role === 'PV' || p.role === 'SV')) {
+      const hits = dwgRows.filter(x => x.equipment === p.equipment && x.measured_property === p.prop && (x.component || '') === (p.component || ''));
+      if (hits.length === 1) { d = hits[0]; viaName = true; }
+    }
+    if (d) {
+      sum.dwg++; t.raw.dwg = d;
+      if (viaName) { add('loop_id', d.loop_id, 'dwg', .8); t.raw.dwgVia = '이름(설비·부품·측정 대상)으로 연결'; }
+      add('equipment', d.equipment, 'dwg', cf(d, 'equipment', .95));
+      add('component', d.component, 'dwg', cf(d, 'component', .9));
+      add('measured_property', d.measured_property, 'dwg', cf(d, 'measured_property', .95));
+      if (d.loop_id) add('loop_id', d.loop_id, 'dwg', .95);
+      if (pin !== 'OUT') {
+        add('unit', normUnit(d.unit), 'dwg', cf(d, 'unit', .95));
+        add('eng_low', d.eng_low, 'dwg', cf(d, 'eng_low', .95));
+        add('eng_high', d.eng_high, 'dwg', cf(d, 'eng_high', .95));
+      }
+    }
+    // 5. data statistics from Historian history
+    const pf = PROFILE.get(h.tag_name);
+    if (pf) {
+      sum.stat++; t.raw.prof = true;
+      add('value_kind', pf.kind, 'stat', .8);
+      if (pf.lastDays > 30) add('lifecycle', 'INACTIVE', 'stat', .7, `최근 ${pf.lastDays}일 동안 값이 없음`);
+    }
+    // 6. combine and derive
+    const out = {};
+    for (const k of ['description','equipment','component','measured_property','data_type','source_system','scan_sec','loop_id','lifecycle']) out[k] = pick(k);
+    out.signal_role = pick('signal_role');
+    const RK = { TOT:'TOTALIZER', CNT:'COUNTER', STATE:'DIGITAL' };
+    if (RK[out.signal_role?.v]) add('value_kind', RK[out.signal_role.v], 'rule', .7);
+    out.value_kind = pick('value_kind');
+    const kind = out.value_kind?.v;
+    if (!out.signal_role) {
+      if (kind === 'DIGITAL') add('signal_role', 'STATE', 'rule', .6);
+      else if (kind === 'ANALOG') add('signal_role', 'PV', 'rule', .5);
+      out.signal_role = pick('signal_role');
+    }
+    const role = out.signal_role?.v;
+    if (role === 'MV') { add('unit', '%', 'rule', .8); add('eng_low', 0, 'rule', .8); add('eng_high', 100, 'rule', .8); }
+    if (kind === 'DIGITAL' || kind === 'ENUM') add('unit', '-', 'rule', .9);
+    out.unit = pick('unit'); out.eng_low = pick('eng_low'); out.eng_high = pick('eng_high');
+    if (d && role === 'PV') for (const a of ALARMS) add(a, d[a], 'dwg', cf(d, a, .95));
+    for (const a of ALARMS) out[a] = pick(a);
+    const pm = h.tag_name.match(/^(.*)_(PV|SV)$/);
+    if (pm) { const o = pm[1] + '_' + (pm[2] === 'PV' ? 'SV' : 'PV'); if (histNames.has(o)) add('paired_tag', o, 'name', .8); }
+    out.paired_tag = pick('paired_tag');
+    const ag = (kind === 'TOTALIZER' || kind === 'COUNTER') ? 'DELTA' : (kind === 'DIGITAL' || kind === 'ENUM' || role === 'SV') ? 'LAST' : kind === 'ANALOG' ? 'AVG' : '';
+    add('aggregation', ag, 'rule', .85); out.aggregation = pick('aggregation');
+    if (!out.lifecycle) { add('lifecycle', 'ACTIVE', 'rule', .6); out.lifecycle = pick('lifecycle'); }
+    for (const [k, f] of Object.entries(out)) if (f) t.f[k] = f;
+    // keep what people decided earlier
+    if (P) for (const [k, f] of Object.entries(P.f)) if (f.src === 'user' || f.src === 'template' || fdOf(k)?.ext) t.f[k] = f;
+    setHierFromEq(t);
+    if (t.f.site) sum.layout++;
+    if (Object.values(t.f).some(f => f.alt)) sum.conflict++;
+    return t;
+  });
+  S.tags = tags; S.sum = sum; S.ran = true; S.floor = S.log.length; S.redo = [];
+  reindex(); recalc();
+  for (const t of S.tags) if (t.review === '확정' && errCount(t)) t.review = '후보';
+}
+
+/* ================= checks ================= */
+function tagIssues(t) {
+  const out = [];
+  const L = layoutMap();
+  for (const k of S.order) {
+    const fd = fdOf(k); if (!fd || k === 'tag_id' || k === 'tag_name') continue;
+    const f = t.f[k], v = f?.v ?? '';
+    if (v === '' && isReq(t, k)) out.push({ lv:'err', k, msg:`${fd.l} 비어 있음` });
+    if (v !== '' && fd.t === 'code' && !codesOf(k).some(c => c[0] === v)) out.push({ lv:'err', k, msg:`${fd.l} '${v}'는 코드 목록에 없음` });
+    if (v !== '' && fd.t === 'num' && isNaN(+v)) out.push({ lv:'err', k, msg:`${fd.l} '${v}'는 숫자가 아님` });
+    if (f?.alt) out.push({ lv:'err', k, msg:`${fd.l}: 출처마다 값이 다름 (${srcL(f.src)} ${f.v} / ${f.alt.map(a => srcL(a.src) + ' ' + a.v).join(' / ')})` });
+    else if (f && v !== '' && f.conf < .6) out.push({ lv:'warn', k, msg:`${fd.l} 신뢰도 낮음 (${srcL(f.src)}${f.note ? ', ' + f.note : ''})` });
+  }
+  const eq = val(t, 'equipment');
+  if (eq && L.size && !L.has(eq)) out.push({ lv:'err', k:'equipment', msg:`설비 '${eq}'가 평면도 설비 목록에 없음` });
+  const lo = val(t, 'eng_low'), hi = val(t, 'eng_high');
+  if (lo !== '' && hi !== '' && +lo >= +hi) out.push({ lv:'err', k:'eng_high', msg:'범위 상한이 하한보다 크지 않음' });
+  const pt = val(t, 'paired_tag');
+  if (pt && !NAMES.has(pt)) out.push({ lv:'err', k:'paired_tag', msg:`짝 태그 '${pt}'가 태그 목록에 없음` });
+  const pf = PROFILE.get(t.name);
+  if (pf && val(t, 'value_kind') === 'ANALOG') {
+    if (hi !== '' && pf.max > +hi) out.push({ lv:'warn', k:'eng_high', msg:`최근 값의 최댓값 ${rnd(pf.max, 1)}이 범위 상한 ${hi}을 넘음` });
+    if (lo !== '' && pf.min < +lo) out.push({ lv:'warn', k:'eng_low', msg:`최근 값의 최솟값 ${rnd(pf.min, 1)}이 범위 하한 ${lo}보다 작음` });
+  }
+  const ah = val(t, 'alarm_h');
+  if (ah !== '' && hi !== '' && +ah > +hi) out.push({ lv:'warn', k:'alarm_h', msg:'경보 H가 범위 상한보다 큼' });
+  return out;
+}
+function recalc() {
+  ISS = new Map(); ERRK = new Map();
+  for (const t of S.tags) { const is = tagIssues(t); ISS.set(t.id, is); ERRK.set(t.id, new Set(is.filter(i => i.lv === 'err').map(i => i.k))); }
+}
+const errCount = t => (ISS.get(t.id) || []).filter(i => i.lv === 'err').length;
+const warnCount = t => (ISS.get(t.id) || []).filter(i => i.lv === 'warn').length;
+const hasConflict = t => Object.values(t.f).some(f => f.alt);
+const isUnassigned = t => !t.f.site;
+const hasMissing = t => (ISS.get(t.id) || []).some(i => i.lv === 'err' && /비어 있음/.test(i.msg));
+const hasLow = t => (ISS.get(t.id) || []).some(i => /신뢰도 낮음/.test(i.msg));
+const touched = t => Object.values(t.f).some(f => f.src === 'user' || f.src === 'template');
+
+/* ================= change history (undo/redo) ================= */
+function snap(f) { return f ? JSON.parse(JSON.stringify(f)) : null; }
+function applyChanges(list, label, src = 'user', quiet) {
+  const op = { t: Date.now(), label, src, items: [] };
+  for (const [id, ch] of list) {
+    const t = IDX.get(id); if (!t) continue; let did = false;
+    for (let [k, v] of Object.entries(ch)) {
+      const fd = fdOf(k); if (!fd || fd.ro) continue;
+      let note = '';
+      if (v && typeof v === 'object') { note = v.note || ''; v = v.v; }
+      v = normInput(k, v);
+      const old = snap(t.f[k]);
+      if (!old && v === '') continue;
+      if (old && old.v === v && !old.alt && old.src === src && !note) continue;
+      const nw = { v, src, conf: 1 }; if (note) nw.note = note;
+      if (v === '') delete t.f[k]; else t.f[k] = nw;
+      op.items.push({ id, k, old, nw: v === '' ? null : snap(nw) }); did = true;
+      if (k === 'equipment') {
+        const oh = {}; for (const hk of HK) oh[hk] = snap(t.f[hk]);
+        setHierFromEq(t);
+        for (const hk of HK) op.items.push({ id, k: hk, old: oh[hk], nw: snap(t.f[hk]) });
+      }
+    }
+    if (did && t.review === '확정') { op.items.push({ id, k:'__review', old:'확정', nw:'후보' }); t.review = '후보'; }
+  }
+  if (!op.items.length) { if (!quiet) toast('바뀐 값이 없습니다.'); return null; }
+  S.log.push(op); S.redo = []; afterChange(); return op;
+}
+function normInput(k, v) {
+  v = String(v ?? '').trim(); if (v === '') return '';
+  const fd = fdOf(k);
+  if (fd.t === 'code' || fd.t === 'equip') return codeFromInput(k, v);
+  if (fd.t === 'num') return isNaN(+v) ? v : String(+v);
+  return v;
+}
+function putItem(it, which) {
+  const t = IDX.get(it.id); if (!t) return;
+  const v = it[which];
+  if (it.k === '__review') { t.review = v; return; }
+  if (v) t.f[it.k] = snap(v); else delete t.f[it.k];
+}
+function undo() {
+  if (S.log.length <= S.floor) { toast(S.floor ? '자동 지정을 다시 실행하기 전의 변경은 되돌릴 수 없습니다.' : '되돌릴 변경이 없습니다.'); return; }
+  const op = S.log.pop();
+  if (!op.items) { S.log.push(op); toast('사전·확장 항목 변경은 되돌리지 않습니다. 해당 화면에서 지우세요.'); return; }
+  [...op.items].reverse().forEach(it => putItem(it, 'old'));
+  S.redo.push(op); afterChange(); toast(`되돌림: ${op.label}`);
+}
+function redo() {
+  const op = S.redo.pop(); if (!op) { toast('다시 할 변경이 없습니다.'); return; }
+  op.items.forEach(it => putItem(it, 'nw'));
+  S.log.push(op); afterChange(); toast(`다시 함: ${op.label}`);
+}
+function logInfo(label) { S.log.push({ t: Date.now(), label, src:'user', items:null }); }
+function setReview(ids, to) {
+  const op = { t: Date.now(), label: to === '확정' ? '확정' : '후보로 되돌림', src:'user', items:[] }; let skipped = 0;
+  for (const id of ids) {
+    const t = IDX.get(id); if (!t || t.review === to) continue;
+    if (to === '확정' && errCount(t)) { skipped++; continue; }
+    op.items.push({ id, k:'__review', old:t.review, nw:to }); t.review = to;
+  }
+  if (op.items.length) { S.log.push(op); S.redo = []; afterChange(); }
+  toast(to === '확정' ? `${op.items.length}개 확정${skipped ? ` · 오류가 있는 ${skipped}개는 건너뜀` : ''}` : `${op.items.length}개를 후보로 되돌림`);
+}
+
+/* ================= grid state ================= */
+const G = { lt:'tree', node:'', quick:'', preset:'all', filters:{}, sort:{ k:'', dir:1 }, sel:new Set(), anchor:null, active:null, editing:null, rows:[] };
+const PRESETS = [
+  ['all','전체',() => true],
+  ['err','오류',t => errCount(t) > 0],
+  ['cf','출처 충돌',hasConflict],
+  ['miss','필수 누락',hasMissing],
+  ['lo','낮은 신뢰도',hasLow],
+  ['unas','미배정',isUnassigned],
+  ['cand','후보',t => t.review !== '확정'],
+  ['done','확정',t => t.review === '확정'],
+  ['mine','사람이 수정',touched],
+];
+function gCols() { const h = new Set(S.hidden); return S.order.filter(k => !h.has(k) && fdOf(k)); }
+function passNode(t) {
+  const n = G.node; if (!n) return true;
+  if (n === 'unas') return isUnassigned(t);
+  const [lvl, code] = n.split(':');
+  return val(t, lvl === 'eq' ? 'equipment' : lvl) === code;
+}
+function visibleRows() {
+  const pr = PRESETS.find(p => p[0] === G.preset)?.[2] || (() => true);
+  const q = G.quick.trim().toLowerCase();
+  let rows = S.tags.filter(t => {
+    if (!pr(t) || !passNode(t)) return false;
+    if (q && !(t.name.toLowerCase().includes(q) || val(t, 'description').toLowerCase().includes(q))) return false;
+    for (const [k, fv] of Object.entries(G.filters)) {
+      if (!fv) continue;
+      if (k === '__st') { if (stKey(t) !== fv) return false; continue; }
+      const v = String(val(t, k));
+      if (fv === '__empty') { if (v !== '') return false; continue; }
+      const fd = fdOf(k);
+      if (fd && (fd.t === 'code' || fd.t === 'equip' || HK.includes(k))) { if (v !== fv) return false; }
+      else if (!v.toLowerCase().includes(fv.toLowerCase())) return false;
+    }
+    return true;
+  });
+  const { k, dir } = G.sort;
+  if (k) {
+    const fd = fdOf(k);
+    rows = rows.slice().sort((a, b) => {
+      let x = k === '__st' ? stKey(a) : val(a, k), y = k === '__st' ? stKey(b) : val(b, k);
+      if (fd?.t === 'num') { x = x === '' ? Infinity : +x; y = y === '' ? Infinity : +y; return (x - y) * dir; }
+      return String(x).localeCompare(String(y), 'ko') * dir;
+    });
+  }
+  return rows;
+}
+function stKey(t) { return t.review === '확정' ? '확정' : errCount(t) ? '오류' : warnCount(t) ? '확인' : '후보'; }
+function stBadge(t) {
+  const k = stKey(t);
+  if (k === '확정') return `<span class="b b-ok">${ic('checkc')}확정</span>`;
+  if (k === '오류') return `<span class="b b-err">${ic('octagon')}오류 ${errCount(t)}</span>`;
+  if (k === '확인') return `<span class="b b-warn">${ic('triangle')}확인 ${warnCount(t)}</span>`;
+  return `<span class="b b-cand">${ic('dashed')}후보</span>`;
+}
+function selIds() { return S.tags.filter(t => G.sel.has(t.id)).map(t => t.id); }
+
+/* ================= common rendering ================= */
+const STEPS = [['prep','준비: 양식과 AI 지시문'],['upload','자료 올리기'],['auto','자동 지정 결과'],['review','검토·수정'],['export','확정·내보내기']];
+const TOOLS = [['dict','약어 사전'],['tpl','설비 템플릿'],['ext','사업장 확장 항목'],['log','변경 이력']];
+function stepDone(k) {
+  if (k === 'prep') return !!S.seen.prep;
+  if (k === 'upload') return !!S.up.hist?.rows?.length;
+  if (k === 'auto') return S.ran;
+  if (k === 'review') return S.tags.some(t => t.review === '확정');
+  if (k === 'export') return !!S.seen.exported;
+  return false;
+}
+function renderSteps() {
+  $('steps').innerHTML = STEPS.map(([k, l], i) => `<button data-act="go" data-v="${k}" class="${S.view === k ? 'on' : ''} ${stepDone(k) ? 'done' : ''}"><span class="no">${stepDone(k) && S.view !== k ? '✓' : i + 1}</span>${ic(STEP_IC[k], 'sti')}${l}</button>`).join('')
+    + '<span class="sep"></span>' + TOOLS.map(([k, l]) => `<button class="tl ${S.view === k ? 'on' : ''}" data-act="go" data-v="${k}">${ic(STEP_IC[k], 'sti')}${l}</button>`).join('');
+}
+function renderTop() {
+  const n = S.tags.length, c = S.tags.filter(t => t.review === '확정').length, e = S.tags.filter(t => errCount(t)).length;
+  $('prog').innerHTML = n ? `태그 ${n}개 · 확정 <b>${c}</b> <span class="pbar"><b style="width:${pct(c, n)}%"></b></span> ${pct(c, n)}% · 오류 있는 태그 ${e}개` : '자료를 올리면 진행률이 여기에 나옵니다';
+}
+function render() {
+  if (G.editing) G.editing = null;
+  renderSteps(); renderTop();
+  const v = $('view');
+  v.classList.toggle('fix', S.view === 'review' && S.ran);
+  const fn = { prep:vPrep, upload:vUpload, auto:vAuto, review:vReview, export:vExport, dict:vDict, tpl:vTpl, ext:vExt, log:vLog }[S.view] || vPrep;
+  v.innerHTML = fn();
+  if (S.view === 'review' && S.ran) mountReview();
+  if (S.view !== 'review') v.scrollTop = 0;
+}
+function afterChange() {
+  recalc(); save(); renderTop(); renderSteps();
+  if (S.view === 'review' && $('gbody')) { renderMissions(); renderPresets(); renderLeft(); renderHead(); renderBody(); renderSide(); }
+  else render();
+}
+function toast(msg, action) {
+  const el = $('toast');
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button data-act="toastAct">${esc(action.label)}</button>` : ''}<button class="x" data-act="toastX">✕</button>`;
+  el.classList.remove('hidden'); TOAST_FN = action?.fn || null;
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), action ? 12000 : 3500);
+}
+let TOAST_FN = null;
+function modal(title, html) { $('mTitle').textContent = title; $('mBody').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; }
+function guide(title, items) { return `<div class="guide"><div class="gt">${ic('bulb')}${title}</div><ol>${items.map(i => `<li>${i}</li>`).join('')}</ol></div>`; }
+function needRun() { return `<div class="page"><div class="empty">아직 자동 지정을 실행하지 않았습니다.<br><br><button class="pri" data-act="go" data-v="upload">자료 올리기로 가기</button></div></div>`; }
+
+/* ================= plan SVG ================= */
+function planSvg(rows, opt = {}) {
+  const xs = rows.filter(r => r.x !== '' && r.x != null && !isNaN(+r.x) && r.w !== '' && !isNaN(+r.w));
+  if (!xs.length) return '<div class="empty small">평면도 양식에 x, y, w, h가 있으면 배치가 그려집니다.</div>';
+  const W = Math.max(...xs.map(r => +r.x + +r.w)) + 3, H = Math.max(...xs.map(r => +r.y + +r.h)) + 3;
+  const areas = new Map();
+  for (const r of xs) {
+    const a = areas.get(r.area) || { n:r.area_name || r.area, x1:1e9, y1:1e9, x2:-1e9, y2:-1e9 };
+    a.x1 = Math.min(a.x1, +r.x); a.y1 = Math.min(a.y1, +r.y); a.x2 = Math.max(a.x2, +r.x + +r.w); a.y2 = Math.max(a.y2, +r.y + +r.h);
+    areas.set(r.area, a);
+  }
+  const cnt = opt.stats ? eqStats() : null;
+  let s = `<svg class="plan" viewBox="-1 -1 ${W + 1} ${H + 1}" role="img" aria-label="평면도">`;
+  s += `<rect x="-.5" y="-.5" width="${W}" height="${H}" fill="none" stroke="#9aa3b0" stroke-width=".4"/>`;
+  for (const a of areas.values()) s += `<rect class="ar" x="${a.x1 - 2}" y="${a.y1 - 4}" width="${a.x2 - a.x1 + 4}" height="${a.y2 - a.y1 + 6}" rx="1"/><text class="at" x="${a.x1 - 1}" y="${a.y1 - 1.3}">${esc(a.n)}</text>`;
+  for (const r of xs) {
+    const c = cnt?.get(r.equipment); const on = G.node === 'eq:' + r.equipment;
+    const pw = c && c.n ? (+r.w) * c.done / c.n : 0;
+    s += `<g class="eq ${on ? 'on' : ''}" ${opt.interactive ? `data-drop="${esc(r.equipment)}" data-node="eq:${esc(r.equipment)}"` : ''}>`
+      + `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx=".6"/>`
+      + (pw ? `<rect class="pf" x="${r.x}" y="${+r.y + +r.h - 1}" width="${pw}" height="1"/>` : '')
+      + `<g class="eqi" transform="translate(${+r.x + +r.w - 2.5} ${+r.y + (+r.w >= 14 ? .5 : 3)}) scale(.09)">${ICONS[EQ_IC[r.equipment_class] || 'factory']}</g>`
+      + `<text x="${+r.x + .8}" y="${+r.y + 2.6}">${esc(r.equipment)}</text>`
+      + `<text class="s" x="${+r.x + .8}" y="${+r.y + 4.6}">${esc(r.equipment_name || '')}</text>`
+      + (c ? `<text class="s" x="${+r.x + .8}" y="${+r.y + 6.6}">태그 ${c.n} · 확정 ${pct(c.done, c.n)}%</text>` : '')
+      + '</g>';
+  }
+  return s + '</svg>';
+}
+function eqStats() {
+  const m = new Map();
+  for (const t of S.tags) { const e = val(t, 'equipment'); if (!e) continue; const c = m.get(e) || { n:0, done:0, err:0 }; c.n++; if (t.review === '확정') c.done++; if (errCount(t)) c.err++; m.set(e, c); }
+  return m;
+}
+const PID_SVG = `<svg viewBox="0 0 230 110" width="100%" height="110" font-family="Consolas,monospace" font-size="8">
+<rect x="10" y="52" width="70" height="36" rx="18" fill="#fff" stroke="#556"/><text x="22" y="74">ROLL_01</text>
+<line x1="80" y1="70" x2="200" y2="70" stroke="#556"/><polygon points="150,64 162,70 150,76" fill="#fff" stroke="#556"/><polygon points="174,64 162,70 174,76" fill="#fff" stroke="#556"/>
+<line x1="162" y1="64" x2="162" y2="44" stroke="#556" stroke-dasharray="2 2"/>
+<circle cx="110" cy="30" r="15" fill="#fff" stroke="#2c5bc4"/><line x1="95" y1="30" x2="125" y2="30" stroke="#2c5bc4"/><text x="102" y="27" fill="#2c5bc4">TIC</text><text x="100" y="40" fill="#2c5bc4">0131</text>
+<line x1="110" y1="45" x2="110" y2="70" stroke="#556" stroke-dasharray="2 2"/><line x1="125" y1="30" x2="162" y2="30" stroke="#556" stroke-dasharray="2 2"/><line x1="162" y1="30" x2="162" y2="44" stroke="#556" stroke-dasharray="2 2"/>
+<text x="186" y="62">열매</text><text x="12" y="100" fill="#888">환수 0~200 ℃ · H 170 · HH 190</text></svg>`;
+const PLC_SNIP = `FUNCTION_BLOCK FB_CALND1
+// 1번 롤 환수 온도 제어
+TIC_0131(
+  PV  := ROLL_01_RET_TEMP_PV,
+  SP  := ROLL_01_RET_TEMP_SV,
+  OUT => ROLL_01_RET_TEMP_MV);
+RUN_STATE := M_RUN AND NOT M_FAULT;`;
+
+/* ================= view: prep ================= */
+function sampleRows(key) {
+  const rows = SAMPLE[key];
+  const pick = key === 'plc' ? rows.filter(r => r.block === 'FB_CALND1').slice(0, 2) : key === 'dwg' ? rows.filter(r => r.equipment === 'CALND1').slice(0, 2) : key === 'hist' ? rows.filter(r => r.tag_name.startsWith('CALND1')).slice(0, 2) : rows.slice(2, 4);
+  return pick;
+}
+function templateCSV(key) { const cols = SRC[key].cols.map(c => c[0]); return toCSV([cols, ...sampleRows(key).map(r => cols.map(c => r[c] ?? ''))]); }
+function aiPrompt(key) {
+  const s = SRC[key];
+  const codeLines = s.codeCols.map(k => `- ${k}: ${codesOf(k).map(c => c[0]).join(', ')}`).join('\n');
+  return `너는 제조 설비 자료를 정해진 양식으로 옮겨 적는 도우미다.
+첨부한 자료(${s.from})를 읽고, 아래 열 순서의 CSV만 출력하라. 설명 문장이나 코드 블록 표시는 쓰지 않는다.
+
+열 (첫 줄은 열 이름):
+${s.cols.map(c => c[0]).join(',')}
+
+열 설명:
+${s.cols.map(c => `- ${c[0]}${c[1] ? ' (필수)' : ''}: ${c[2]}`).join('\n')}
+
+규칙:
+1. 한 행에 ${s.unit} 하나를 적는다. 같은 ${s.key} 값이 두 번 나오면 안 된다.
+2. 자료에서 읽지 못한 값은 비운다. 지어내지 않는다.
+3. 추측으로 채운 값이 있으면 note에 "추정: 열이름"을 적는다. 이 값은 신뢰도를 낮춰 사람이 다시 본다.
+4. 숫자 열에는 단위 없이 숫자만 쓴다.
+${s.rules.map((r, i) => `${i + 5}. ${r}`).join('\n')}${codeLines ? `\n\n코드 목록 (이 값만 쓴다. 맞는 값이 없으면 비우고 note에 원문을 적는다):\n${codeLines}` : ''}
+
+출력 예:
+${templateCSV(key)}`;
+}
+function vPrep() {
+  S.seen.prep = 1; save();
+  const ill = {
+    hist: `<div class="box"><div class="cap">Historian 관리 도구</div><pre>Tag            EngUnits Zero Span
+CALND1_ROLL_01 degC     0    200
+CALND1_RUN_ST  -        -    -</pre></div>`,
+    layout: `<div class="box"><div class="cap">평면도 (가상 1공장)</div>${planSvg(SAMPLE.layout)}</div>`,
+    dwg: `<div class="box"><div class="cap">P&ID 일부</div>${PID_SVG}</div>`,
+    plc: `<div class="box"><div class="cap">PLC 프로그램 (구조화 텍스트)</div><pre>${esc(PLC_SNIP)}</pre></div>`,
+  };
+  const card = key => {
+    const s = SRC[key]; const sr = sampleRows(key); const cols = s.cols.map(c => c[0]);
+    return `<div class="card src"><div class="sh"><span class="srci">${ic(SRCK_IC[key])}</span><h3 style="margin:0">${s.n}. ${s.name}</h3>${s.ai ? '<span class="chip ai">AI로 변환</span>' : '<span class="chip">내보내기만</span>'}<span class="sp"></span>
+      <button class="sm" data-act="tplDown" data-v="${key}">${ic('download')}양식 내려받기</button>${s.ai ? `<button class="sm" data-act="prompt" data-v="${key}">${ic('sparkle')}AI 지시문 보기</button>` : ''}</div>
+      <div class="muted small">원본: ${esc(s.from)}</div>
+      <div class="illu">${ill[key]}<div class="arrow">${ic('arrow')}</div><div class="box"><div class="cap">양식 CSV (${s.cols.length}열)</div><pre>${esc(toCSV([cols.slice(0, 7), ...sr.map(r => cols.slice(0, 7).map(c => r[c] ?? ''))]))}${cols.length > 7 ? '\n… 외 ' + (cols.length - 7) + '열' : ''}</pre></div></div>
+      <details><summary class="small">열 정의 ${s.cols.length}개 보기</summary><table class="t small"><tr><th>열</th><th>필수</th><th>설명</th></tr>${s.cols.map(c => `<tr><td class="mono">${c[0]}</td><td>${c[1] ? '<span class="req">필수</span>' : ''}</td><td>${esc(c[2])}</td></tr>`).join('')}</table></details>
+    </div>`;
+  };
+  return `<div class="page">
+    ${guide('이 단계에서 할 일', ['원본 자료 4종을 정해진 양식(CSV)으로 바꿉니다. Historian 태그 목록은 관리 도구에서 내보내기만 하면 됩니다.','평면도, 설비 도면, PLC 프로그램은 AI(사내 언어 모델 또는 승인된 AI 도구)에 자료와 함께 <b>AI 지시문</b>을 넣어 양식 CSV를 받습니다.','AI가 추측한 값은 note에 "추정"으로 남기게 했습니다. 이 값은 다음 단계에서 신뢰도를 낮춰 사람이 다시 봅니다.','양식을 다 만들지 못해도 됩니다. Historian 태그 목록만 있어도 자동 지정은 돌아가고, 자료가 많을수록 사람이 볼 태그가 줄어듭니다.'])}
+    <div class="flow">
+      <div class="fs"><span class="who ai">AI</span><span class="fi ai">${ic('sparkle')}</span><b>1. 원본 → 양식</b><span>평면도·도면·PLC를 양식 CSV로</span></div>
+      <div class="fs"><span class="who">사람</span><span class="fi">${ic('upload')}</span><b>2. 올리기·검사</b><span>필수 열, 코드 값, 중복 검사</span></div>
+      <div class="fs"><span class="who">자동</span><span class="fi">${ic('link')}</span><b>3. 자동 지정</b><span>자료를 서로 이어 값마다 출처·신뢰도</span></div>
+      <div class="fs"><span class="who">사람</span><span class="fi">${ic('table')}</span><b>4. 검토·수정</b><span>충돌·낮은 신뢰도·누락만 봄</span></div>
+      <div class="fs"><span class="who">사람</span><span class="fi">${ic('download')}</span><b>5. 확정·내보내기</b><span>표준 메타정보 CSV/JSON</span></div>
+    </div>
+    <h2>${ic('file')}원본 자료 4종과 양식</h2>
+    <div class="srcgrid">${SRC_KEYS.map(card).join('')}</div>
+    <h2>${ic('link')}자료를 잇는 열</h2>
+    <div class="card small"><table class="t"><tr><th>연결</th><th>이어 주는 열</th><th>얻는 것</th></tr>
+      <tr><td>Historian ↔ PLC</td><td class="mono">tag_name = hist_tag</td><td>데이터 형식, 신호 역할(PID 연결), 제어 루프, 짝 태그, 설비(블록 이름)</td></tr>
+      <tr><td>PLC ↔ 도면</td><td class="mono">instrument_no</td><td>측정 대상, 단위, 계측 범위, 경보 한계, 부품</td></tr>
+      <tr><td>태그 ↔ 평면도</td><td class="mono">equipment</td><td>사업장, 구역, 라인</td></tr>
+      <tr><td>태그 이름 ↔ 약어 사전</td><td class="mono">이름 조각</td><td>설비, 부품, 측정 대상, 신호 역할 (다른 자료가 없을 때)</td></tr>
+      <tr><td>Historian 이력 ↔ 태그</td><td class="mono">최근 값</td><td>값 성격 판정, 범위 검증, 수집 중단 확인</td></tr></table></div>
+    <h2>${ic('listc')}코드 목록</h2>
+    ${Object.keys(CODES).map(k => `<details class="codes"><summary>${CODE_NAME[k]} <span class="mono muted">${k}</span> · ${CODES[k].length}개</summary><div class="cl">${CODES[k].map(c => `<span><b>${esc(c[0])}</b>${esc(c[1])}</span>`).join('')}</div></details>`).join('')}
+    <div class="next"><button class="pri" data-act="go" data-v="upload">다음: 자료 올리기${ic('arrow')}</button></div>
+  </div>`;
+}
+
+/* ================= view: upload ================= */
+function vUpload() {
+  const z = key => {
+    const s = SRC[key], u = S.up[key];
+    const e = u ? u.msgs.filter(m => m.lv === 'err').length : 0, w = u ? u.msgs.filter(m => m.lv === 'warn').length : 0;
+    return `<div class="card"><div class="sh row" style="margin-bottom:8px"><span class="srci">${ic(SRCK_IC[key])}</span><b>${s.n}. ${s.name}</b>${key === 'hist' ? '<span class="chip">꼭 필요</span>' : '<span class="chip">있으면 좋음</span>'}<span class="sp"></span>
+      <button class="sm" data-act="sample1" data-v="${key}">샘플 넣기</button>${u ? `<button class="sm" data-act="preview" data-v="${key}">미리보기</button><button class="sm ghost" data-act="clearUp" data-v="${key}">지우기</button>` : ''}</div>
+      <label class="drop" data-upsrc="${key}"><input type="file" accept=".csv,text/csv" hidden data-file="${key}">${ic(u ? 'file' : 'upload', 'dropi')}
+        ${u ? `<b>${esc(u.file)}</b>` : `<b>양식 CSV를 끌어다 놓거나 눌러서 고르세요</b>`}<br><span class="small">${u ? '다른 파일을 놓으면 바꿉니다' : 'UTF-8 또는 엑셀 CSV(CP949) 모두 됩니다'}</span></label>
+      ${u ? (u.fatal ? `<ul class="msgs"><li><span class="lv err">${ic('octagon')}오류</span>${esc(u.fatal)}</li></ul>` : `<div class="stat"><span>전체 <b>${u.total}</b>행</span><span>반영 <b>${u.rows.length}</b>행</span><span>제외 <b>${u.bad.length}</b>행</span><span>오류 <b>${e}</b></span><span>경고 <b>${w}</b></span></div>
+        <ul class="msgs">${u.msgs.slice(0, 8).map(m => `<li><span class="lv ${m.lv}">${ic(LV_IC[m.lv])}${m.lv === 'err' ? '오류' : '경고'}</span><span>${m.line}행: ${esc(m.msg)}</span></li>`).join('')}${u.msgs.length > 8 ? `<li class="muted">… 외 ${u.msgs.length - 8}건은 미리보기에서</li>` : ''}${!u.msgs.length ? '<li><span class="lv info">' + ic('checkc') + '통과</span>문제가 없습니다</li>' : ''}</ul>`) : ''}
+    </div>`;
+  };
+  const have = SRC_KEYS.filter(k => S.up[k]?.rows?.length);
+  const miss = SRC_KEYS.filter(k => !S.up[k]?.rows?.length && k !== 'hist');
+  const lost = { layout:'사업장·구역·라인을 채우지 못합니다', dwg:'단위·범위·경보를 Historian 값에만 의존합니다', plc:'신호 역할·루프·짝 태그를 이름으로만 추정합니다' };
+  return `<div class="page">
+    ${guide('이 단계에서 할 일', ['양식 CSV 4종을 각 칸에 끌어다 놓습니다. 처음이면 <b>샘플 자료 4종 넣기</b>로 가상 공장 자료를 씁니다.','올리면 바로 검사합니다. <b>오류</b> 행은 빠지고, <b>경고</b> 행은 들어가되 다음 단계에서 다시 봅니다.','샘플 자료에는 연습용으로 오류·중복·추정 값·출처끼리 다른 값을 일부러 넣어 두었습니다.'])}
+    <div class="next" style="margin-top:14px"><button class="pri" data-act="sampleAll">${ic('upload')}샘플 자료 4종 넣기</button><span class="muted">가상 1공장 · 설비 14대 · 태그 ${SAMPLE.hist.length - 1}개</span></div>
+    <div class="upgrid">${SRC_KEYS.map(z).join('')}</div>
+    <div class="card" style="margin-top:14px"><b>데이터 통계</b> <span class="chip">자동 수집 · 가상</span>
+      <div class="muted small" style="margin-top:4px">실제로는 Historian에서 태그마다 최근 30일 값을 읽어 값의 성격(디지털·적산·계수), 범위를 벗어난 값, 수집 중단을 판정합니다. 이 가이드에서는 샘플 태그에 미리 만든 가상 이력을 씁니다.</div></div>
+    <div class="next"><button class="pri" data-act="run" ${S.up.hist?.rows?.length ? '' : 'disabled'}>${ic('sparkle')}자동 지정 실행</button>
+      <span class="muted">${!S.up.hist?.rows?.length ? 'Historian 태그 목록을 먼저 올리세요.' : miss.length ? '없는 자료: ' + miss.map(k => `${SRC[k].name.split(' →')[0]} (${lost[k]})`).join(' · ') : `자료 ${have.length}종 준비됨`}</span></div>
+  </div>`;
+}
+function readFile(key, file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal:true }).decode(fr.result); } catch { text = new TextDecoder('euc-kr').decode(fr.result); }
+    ingest(key, text, file.name); save(); render();
+    toast(`${SRC[key].name}: ${S.up[key].rows.length}행 반영`);
+  };
+  fr.readAsArrayBuffer(file);
+}
+function sampleCSV(key) { const cols = SRC[key].cols.map(c => c[0]); return toCSV([cols, ...SAMPLE[key].map(r => cols.map(c => r[c] ?? ''))]); }
+const SAMPLE_FILE = { hist:'historian_tags.csv', layout:'P01_평면도_설비목록.csv', dwg:'P01_계기목록.csv', plc:'P01_PLC_신호목록.csv' };
+
+/* ================= view: auto result ================= */
+function vAuto() {
+  if (!S.ran) return needRun();
+  const s = S.sum, n = S.tags.length;
+  const unk = unknownTokens();
+  const okN = S.tags.filter(t => !errCount(t)).length;
+  const fieldRows = FIELDS.filter(f => !['tag_id','tag_name'].includes(f.k)).map(f => {
+    let h = 0, m = 0, l = 0, c = 0, e = 0; const srcCnt = {};
+    for (const t of S.tags) {
+      const x = t.f[f.k];
+      if (!x || x.v === '') { e++; continue; }
+      if (x.alt) c++; else if (x.conf >= .9) h++; else if (x.conf >= .6) m++; else l++;
+      srcCnt[x.src] = (srcCnt[x.src] || 0) + 1; (x.also || []).forEach(a => srcCnt[a] = (srcCnt[a] || 0) + 1);
+    }
+    const top = Object.entries(srcCnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${srcL(k)} ${v}`).join(', ');
+    return { f, h, m, l, c, e, top };
+  });
+  const st = [
+    ['태그 목록 읽기', `${n}개 태그`, n],
+    ['이름 해석 (약어 사전)', `완전 해석 ${s.nameFull} · 일부 ${s.namePart} · 해석 못 함 ${s.nameNone} · 모르는 조각 ${unk.length}종`, s.nameFull + s.namePart],
+    ['PLC 신호 연결', `${s.plc}개 연결 (${pct(s.plc, n)}%)`, s.plc],
+    ['도면 계기 연결', `${s.dwg}개 연결 (${pct(s.dwg, n)}%)`, s.dwg],
+    ['평면도 계층 연결', `${s.layout}개 (${pct(s.layout, n)}%) · 미배정 ${n - s.layout}개`, s.layout],
+    ['데이터 통계 판정', `${s.stat}개`, s.stat],
+    ['출처 대조', `값이 서로 다른 태그 ${s.conflict}개`, 1],
+  ];
+  return `<div class="page">
+    ${guide('이 단계에서 볼 것', ['자동 지정은 자료를 서로 이어 태그마다 값을 채우고, 값마다 <b>출처</b>와 <b>신뢰도</b>를 붙입니다. 두 자료가 같은 값을 주면 신뢰도가 오르고, 다르면 <b>충돌</b>로 표시합니다.','<b>모르는 이름 조각</b>을 약어 사전에 넣고 다시 지정하면 같은 조각이 든 태그가 한꺼번에 채워집니다. 사람이 하나씩 고치는 것보다 먼저 합니다.','남은 것만 다음 단계에서 표로 검토합니다.'])}
+    <div class="cards" style="margin-top:14px">
+      <div class="kpi ik"><span class="ki">${ic('table')}</span><div class="v">${n}</div><div class="l">태그</div></div>
+      <div class="kpi ik"><span class="ki">${ic('checkc')}</span><div class="v">${okN}</div><div class="l">오류 없이 채워짐 (${pct(okN, n)}%)</div></div>
+      <div class="kpi err ik"><span class="ki">${ic('octagon')}</span><div class="v">${S.tags.filter(hasConflict).length}</div><div class="l">출처 충돌 태그</div></div>
+      <div class="kpi err ik"><span class="ki">${ic('dashed')}</span><div class="v">${S.tags.filter(hasMissing).length}</div><div class="l">필수 누락 태그</div></div>
+      <div class="kpi warn ik"><span class="ki">${ic('help')}</span><div class="v">${S.tags.filter(hasLow).length}</div><div class="l">낮은 신뢰도 태그</div></div>
+      <div class="kpi warn ik"><span class="ki">${ic('book')}</span><div class="v">${unk.length}</div><div class="l">모르는 이름 조각</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px">
+      <div class="card"><h3>${ic('listc')}처리 단계</h3><ul class="stages">${st.map((x, i) => `<li><span class="no ${x[2] ? '' : 'off'}">${x[2] ? ic('check') : i + 1}</span><b>${x[0]}</b><span class="muted">${x[1]}</span><span></span></li>`).join('')}</ul>
+        <p class="small muted">PLC·도면이 없는 유틸리티 설비와 주소형 이름(AI_0417 등)은 이름과 Historian 속성만으로 채우므로 사람이 볼 몫이 큽니다.</p></div>
+      <div class="card"><h3>${ic('help')}모르는 이름 조각 <span class="muted small">— 사전에 넣으면 같은 조각이 든 태그가 모두 다시 채워집니다</span></h3>${unkTable(unk)}</div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>${ic('chart')}항목별 채움</h3>
+      <div><span class="lg"><i style="background:#5b7fd1"></i>높음 (90% 이상)</span><span class="lg"><i style="background:#a9bde8"></i>중간</span><span class="lg"><i style="background:#e8c27a"></i>낮음 (60% 미만)</span><span class="lg"><i style="background:#e39a90"></i>출처 충돌</span><span class="lg"><i style="background:#edf0f3"></i>비어 있음</span></div>
+      <table class="t small" style="margin-top:8px"><tr><th style="width:120px">항목</th><th style="width:60px">필수</th><th class="num" style="width:70px">채움</th><th>신뢰도 분포</th><th style="width:300px">주된 출처</th></tr>
+      ${fieldRows.map(r => `<tr><td>${r.f.l}</td><td>${r.f.req ? '<span class="req">필수</span>' : ''}</td><td class="num">${pct(n - r.e, n)}%</td><td><div class="hb">${['h','m','l','c'].map(c => `<i class="${c}" style="width:${pct(r[c], n)}%"></i>`).join('')}</div></td><td class="muted">${r.top || '-'}</td></tr>`).join('')}</table></div>
+    <div class="next"><button class="pri" data-act="go" data-v="review">다음: 검토·수정${ic('arrow')}</button><button data-act="rerun">${ic('refresh')}사전으로 다시 지정</button></div>
+  </div>`;
+}
+function unknownTokens() {
+  const m = new Map();
+  for (const t of S.tags) for (const tk of t.unk) { if (!m.has(tk)) m.set(tk, { tk, tags:[] }); m.get(tk).tags.push(t); }
+  return [...m.values()].map(u => ({ ...u, sug: suggestToken(u.tk, u.tags) })).sort((a, b) => b.tags.length - a.tags.length);
+}
+function suggestToken(tk, tags) {
+  const first = tags.every(t => t.name.toUpperCase().split(/[_\-.]+/)[0] === tk);
+  const ev = (k, cond) => {
+    const vals = tags.filter(cond).map(t => t.f[k]).filter(f => f && f.v && f.src !== 'name' && !f.alt).map(f => f.v);
+    if (!vals.length) return null; const u = [...new Set(vals)];
+    return u.length === 1 ? { v:u[0], n:vals.length } : null;
+  };
+  if (first) { const e = ev('equipment', t => !t.parsed?.equipment); if (e) return { kind:'equip', v:e.v, why:`이 조각이 든 태그 ${e.n}개가 PLC·도면에서 설비 ${e.v}로 이어짐` }; }
+  const p = ev('measured_property', t => !t.parsed?.prop);
+  if (p) return { kind:'prop', v:p.v, why:`이 조각이 든 태그 ${p.n}개의 측정 대상이 다른 자료에서 ${p.v}(${codeLabel('measured_property', p.v)})` };
+  const im = tk.match(/^([TPFLSIEJWZ])(T|I|C|IC)$/);
+  if (im) return { kind:'prop', v:ISA_PROP[im[1]], why:`ISA-5.1 계기 기호로 보임 (${im[1]} = ${codeLabel('measured_property', ISA_PROP[im[1]])})` };
+  const c = ev('component', t => !t.parsed?.component);
+  if (c) return { kind:'comp', v:c.v, why:`도면의 부품 이름이 ${c.v}` };
+  const eqs = new Set(tags.map(t => val(t, 'equipment')).filter(Boolean));
+  const dc = (S.up.dwg?.rows || []).find(r => eqs.has(r.equipment) && String(r.component || '').toUpperCase() === tk);
+  if (dc) return { kind:'comp', v:dc.component, why:`같은 설비의 도면 계기 목록에 부품 ${dc.component}가 있음` };
+  return null;
+}
+function unkTable(unk) {
+  if (!unk.length) return '<div class="empty small">모르는 조각이 없습니다.</div>';
+  return `<table class="t small"><tr><th style="width:56px">조각</th><th class="num" style="width:40px">태그</th><th>예</th><th style="width:96px">종류</th><th style="width:110px">값</th><th></th></tr>
+    ${unk.map((u, i) => `<tr><td class="mono"><b>${esc(u.tk)}</b></td><td class="num">${u.tags.length}</td><td class="mono" title="${esc(u.tags.map(t => t.name).join(', '))}">${esc(u.tags[0].name)}${u.tags.length > 1 ? ' 외' : ''}<div class="muted" style="font-family:inherit">${u.sug ? '제안: ' + esc(u.sug.why) : '근거 없음 — 설명을 보고 사람이 정합니다'}</div></td>
+      <td><select id="uk_${i}">${Object.entries(KIND_L).map(([k, l]) => `<option value="${k}" ${u.sug?.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td><input id="uv_${i}" value="${esc(u.sug?.v || '')}" placeholder="예: MXROL" style="width:100%"></td>
+      <td><button class="sm" data-act="unkAdd" data-v="${i}" data-tk="${esc(u.tk)}">사전에 추가</button></td></tr>`).join('')}</table>`;
+}
+function addDict(tk, kind, v, rerun) {
+  tk = String(tk).trim().toUpperCase(); v = String(v).trim();
+  if (!tk || !v) { toast('조각과 값을 모두 적으세요.'); return false; }
+  if (kind === 'prop' || kind === 'role') { const k = kind === 'prop' ? 'measured_property' : 'signal_role'; const c = codeFromInput(k, v); if (!CODES[k].some(x => x[0] === c)) { toast(`'${v}'는 ${KIND_L[kind]} 코드가 아닙니다.`); return false; } v = c; }
+  if (kind === 'equip' && !layoutMap().has(v)) { toast(`설비 '${v}'가 평면도 설비 목록에 없습니다.`); return false; }
+  S.dict = S.dict.filter(d => d.tk !== tk);
+  S.dict.push({ tk, kind, v, l:'', o:'사용자' });
+  logInfo(`약어 사전에 추가: ${tk} → ${KIND_L[kind]} ${v}`);
+  if (rerun) rerunPipeline(`사전에 ${tk} 추가`); else { save(); render(); }
+  return true;
+}
+function rerunPipeline(why) {
+  const before = new Map(S.tags.map(t => [t.name, JSON.stringify(t.f)]));
+  runPipeline();
+  const changed = S.tags.filter(t => before.get(t.name) !== JSON.stringify(t.f)).length;
+  save(); render();
+  toast(`${why ? why + ' · ' : ''}다시 지정했습니다. 값이 바뀐 태그 ${changed}개. 사람이 고친 값은 그대로 둡니다.`);
+}
+
+/* ================= view: review ================= */
+function vReview() {
+  if (!S.ran) return needRun();
+  return `<div class="rv">
+    <aside class="rvL ${G.lt === 'plan' ? 'wide' : ''}" id="rvL">
+      <div class="seg"><button data-act="lt" data-v="tree" class="${G.lt === 'tree' ? 'on' : ''}">${ic('layers')}공정 계층</button><button data-act="lt" data-v="plan" class="${G.lt === 'plan' ? 'on' : ''}">${ic('map')}평면도</button></div>
+      <div class="lt" id="lt"></div>
+      <p class="hint">표에서 고른 행을 끌어다 설비에 놓으면 설비·라인·구역·사업장이 한 번에 지정됩니다.</p>
+    </aside>
+    <section class="rvC">
+      <div id="missions"></div>
+      <div class="gtool"><input id="gq" placeholder="태그 이름·설명 검색" value="${esc(G.quick)}"><div class="chips" id="presets"></div><span class="sp"></span>
+        <button data-act="clearFilters">${ic('filter')}필터 지우기</button><button data-act="cols">${ic('columns')}열 선택</button><button data-act="undo" title="Ctrl+Z">${ic('undo')}되돌리기</button><button data-act="redo" title="Ctrl+Y">${ic('redo')}다시 하기</button></div>
+      <div class="legend"><span><i class="mk cf">!</i>출처끼리 값이 다름</span><span><i class="mk lo">?</i>신뢰도 낮음</span><span><i class="dot"></i>사람·템플릿이 지정</span><span><span style="display:inline-block;width:14px;height:12px;box-shadow:inset 0 0 0 1px var(--crit)"></span>필수 누락·형식 오류</span><span class="muted">셀에 마우스를 올리면 출처와 신뢰도가 보입니다</span></div>
+      <div class="gwrap" id="gwrap" tabindex="0"><table class="grid"><thead id="ghead"></thead><tbody id="gbody"></tbody></table></div>
+      <div class="gfoot" id="gfoot"></div>
+    </section>
+    <aside class="rvR" id="side"></aside>
+  </div>`;
+}
+function mountReview() { renderLeft(); renderMissions(); renderPresets(); renderHead(); renderBody(); renderSide(); }
+function renderLeft() {
+  const el = $('lt'); if (!el) return;
+  $('rvL').classList.toggle('wide', G.lt === 'plan');
+  if (G.lt === 'plan') { el.innerHTML = `<div style="padding:8px">${planSvg(layoutRows(), { interactive:true, stats:true })}</div><p class="hint" style="border:0">설비를 누르면 그 설비의 태그만 봅니다. 막대는 확정 비율입니다.</p>`; return; }
+  const st = eqStats(); const lay = layoutRows();
+  const cnt = (f) => S.tags.filter(f).length;
+  let h = `<div class="tn l0 ${!G.node ? 'on' : ''}" data-node="">${ic('factory', 'ti')}전체<span class="c">${S.tags.length}</span></div>`;
+  const sites = [...new Set(lay.map(r => r.site))];
+  for (const s of sites) {
+    const sr = lay.filter(r => r.site === s);
+    h += `<div class="tn l1 ${G.node === 'site:' + s ? 'on' : ''}" data-node="site:${esc(s)}">${ic('building', 'ti')}${esc(s)} ${esc(sr[0].site_name || '')}<span class="c">${cnt(t => val(t, 'site') === s)}</span></div>`;
+    for (const a of [...new Set(sr.map(r => r.area))]) {
+      const ar = sr.filter(r => r.area === a);
+      h += `<div class="tn l2 ${G.node === 'area:' + a ? 'on' : ''}" data-node="area:${esc(a)}">${ic('layers', 'ti')}${esc(a)} ${esc(ar[0].area_name || '')}<span class="c">${cnt(t => val(t, 'area') === a)}</span></div>`;
+      for (const l of [...new Set(ar.map(r => r.line))]) {
+        const lr = ar.filter(r => r.line === l);
+        h += `<div class="tn l3 ${G.node === 'line:' + l ? 'on' : ''}" data-node="line:${esc(l)}">${ic('line', 'ti')}${esc(l)} ${esc(lr[0].line_name || '')}<span class="c">${cnt(t => val(t, 'line') === l)}</span></div>`;
+        for (const r of lr) {
+          const c = st.get(r.equipment) || { n:0, done:0, err:0 };
+          h += `<div class="tn l4 ${G.node === 'eq:' + r.equipment ? 'on' : ''}" data-node="eq:${esc(r.equipment)}" data-drop="${esc(r.equipment)}" title="${esc(r.equipment_class || '')}">${ic(EQ_IC[r.equipment_class] || 'factory', 'ti')}<span class="code">${esc(r.equipment)}</span><span class="muted small">${esc(r.equipment_name || '')}</span><span class="c">${c.n}</span><span class="pb" title="확정 ${pct(c.done, c.n)}%"><b style="width:${pct(c.done, c.n)}%"></b></span></div>`;
+        }
+      }
+    }
+  }
+  const un = cnt(isUnassigned);
+  h += `<div class="tn l1 ${un ? 'un' : ''} ${G.node === 'unas' ? 'on' : ''}" data-node="unas" style="margin-top:6px">${ic('pin', 'ti')}미배정${un ? ' — 끌어다 배정하세요' : ''}<span class="c">${un}</span></div>`;
+  el.innerHTML = h;
+}
+const MISSIONS = [
+  ['모르는 이름 조각을 사전에 넣기', 'MR1을 설비 MXROL로 넣으면 믹싱롤 태그 5개가 채워집니다 (약어 사전 또는 3단계)', () => S.dict.some(d => d.tk === 'MR1')],
+  ['출처 충돌 모두 해결하기', '"출처 충돌" 필터 → 오른쪽 상세에서 맞는 값을 채택', () => !S.tags.some(hasConflict)],
+  ['필수 누락 채우기', '"필수 누락" 필터 → 셀을 두 번 눌러 고르기. 여러 행이면 일괄 변경', () => !S.tags.some(hasMissing)],
+  ['미배정 태그를 설비로 끌어다 놓기', '"미배정" 필터 → 행을 끌어 왼쪽 설비에 놓기 (설명에 설비가 적혀 있음)', () => !S.tags.some(isUnassigned)],
+  ['여러 태그 한꺼번에 바꾸기', 'Shift·Ctrl로 여러 행 선택 → 오른쪽 일괄 변경 (예: 카렌다 온도 루프 중요도 A)', () => S.log.some(o => o.items && o.src === 'user' && new Set(o.items.map(i => i.id)).size >= 5)],
+  ['설비 템플릿으로 복제하기', '설비 템플릿 화면: 검토한 CALND1을 CALND2에 적용', () => S.log.some(o => o.src === 'template')],
+  ['모든 태그 확정하기', '오류가 없어진 태그를 골라 확정 (Ctrl+A → 확정)', () => S.tags.length && S.tags.every(t => t.review === '확정')],
+];
+function renderMissions() {
+  const el = $('missions'); if (!el) return;
+  const st = MISSIONS.map(m => !!m[2]()); const d = st.filter(Boolean).length;
+  el.innerHTML = `<div class="ms"><div class="msh" data-act="mToggle"><b>연습 과제</b><span class="pbar"><b style="width:${pct(d, MISSIONS.length)}%"></b></span><span class="muted">${d}/${MISSIONS.length} 완료</span><span class="sp"></span><span class="muted small">${S.mOpen ? '접기 ▲' : '펼치기 ▼'}</span></div>
+    ${S.mOpen ? `<ol>${MISSIONS.map((m, i) => `<li class="${st[i] ? 'done' : ''}"><b>${m[0]}</b> <span>${m[1]}</span></li>`).join('')}</ol>` : ''}</div>`;
+}
+function renderPresets() {
+  const el = $('presets'); if (!el) return;
+  el.innerHTML = PRESETS.map(([k, l, f]) => `<button data-act="preset" data-v="${k}" class="${G.preset === k ? 'on' : ''}">${l}<span class="n">${S.tags.filter(f).length}</span></button>`).join('');
+}
+function filterOpts(k) {
+  const vals = [...new Set(S.tags.map(t => String(val(t, k))).filter(v => v !== ''))].sort();
+  return vals;
+}
+function renderHead() {
+  const el = $('ghead'); if (!el) return;
+  const cols = gCols();
+  const arrow = k => G.sort.k === k ? (G.sort.dir > 0 ? ' ▲' : ' ▼') : '';
+  let h = `<tr><th class="ck"><input type="checkbox" data-act="ckAll" title="보이는 행 모두 선택" ${G.rows.length && G.rows.every(t => G.sel.has(t.id)) ? 'checked' : ''}></th><th class="st" data-sort="__st">상태${arrow('__st')}</th>`;
+  for (const k of cols) { const f = fdOf(k); h += `<th draggable="true" data-col="${k}" data-sort="${k}" style="width:${f.w}px;min-width:${f.w}px" title="${esc(f.l)} — 누르면 정렬, 끌면 열 순서 바꾸기">${esc(f.l)}${f.req ? '<i class="rq">*</i>' : ''}${arrow(k)}</th>`; }
+  h += '</tr><tr class="flt"><th class="ck"></th><th class="st">' + `<select data-fk="__st"><option value="">전체</option>${['오류','확인','후보','확정'].map(s => `<option ${G.filters.__st === s ? 'selected' : ''}>${s}</option>`).join('')}</select></th>`;
+  for (const k of cols) {
+    const f = fdOf(k), cur = G.filters[k] ?? '';
+    if (f.t === 'code' || f.t === 'equip' || HK.includes(k)) h += `<th><select data-fk="${k}"><option value="">전체</option><option value="__empty" ${cur === '__empty' ? 'selected' : ''}>(빈 값)</option>${filterOpts(k).map(v => `<option ${cur === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></th>`;
+    else h += `<th><input data-fk="${k}" value="${esc(cur)}" placeholder="포함"></th>`;
+  }
+  el.innerHTML = h + '</tr>';
+}
+function cellHtml(t, k, isAct) {
+  const fd = fdOf(k);
+  if (k === 'tag_id' || k === 'tag_name') return `<td data-k="${k}" class="k-${k} ro ${isAct ? 'ac' : ''}">${esc(val(t, k))}</td>`;
+  const f = t.f[k], v = f?.v ?? '';
+  const cls = ['k-' + k]; let mk = '';
+  if (f?.alt) { cls.push('cf'); mk = '<i class="mk cf">!</i>'; }
+  else if (f && v !== '' && f.conf < .6) { cls.push('lo'); mk = '<i class="mk lo">?</i>'; }
+  if (f && (f.src === 'user' || f.src === 'template')) cls.push('us');
+  const req = isReq(t, k);
+  if (v === '' && req) cls.push('miss'); else if (ERRK.get(t.id)?.has(k)) cls.push('bad');
+  if (isAct) cls.push('ac'); if (fd.ro) cls.push('ro');
+  const tip = f ? `${srcL(f.src)}${f.also?.length ? ' + ' + f.also.map(srcL).join(' + ') : ''} · 신뢰도 ${Math.round(f.conf * 100)}%${f.note ? ' · ' + f.note : ''}${f.alt ? ' · 다른 값: ' + f.alt.map(a => srcL(a.src) + ' ' + a.v).join(', ') : ''}` : (req ? '필수 항목이 비어 있음' : '');
+  const lbl = fd.t === 'code' && v ? codeLabel(k, v) : '';
+  return `<td data-k="${k}" class="${cls.join(' ')}" title="${esc(tip + (lbl ? ' · ' + lbl : ''))}">${mk}${cellIc(k, v)}${v === '' ? (req ? '<span class="ph">필수</span>' : '') : esc(v)}</td>`;
+}
+function renderBody() {
+  const tb = $('gbody'); if (!tb) return;
+  G.rows = visibleRows();
+  const cols = gCols(), a = G.active;
+  let h = '';
+  for (const t of G.rows) {
+    const sel = G.sel.has(t.id);
+    h += `<tr data-id="${t.id}" draggable="true" class="${sel ? 'sel' : ''}"><td class="ck"><input type="checkbox" tabindex="-1" ${sel ? 'checked' : ''}></td><td class="st">${stBadge(t)}</td>`;
+    for (const k of cols) h += cellHtml(t, k, a && a.id === t.id && a.k === k);
+    h += '</tr>';
+  }
+  if (!G.rows.length) h = `<tr><td colspan="${cols.length + 2}" class="empty" style="max-width:none">조건에 맞는 태그가 없습니다.</td></tr>`;
+  tb.innerHTML = h;
+  const ck = document.querySelector('[data-act="ckAll"]'); if (ck) ck.checked = G.rows.length > 0 && G.rows.every(t => G.sel.has(t.id));
+  renderFoot();
+}
+function renderFoot() {
+  const el = $('gfoot'); if (!el) return;
+  const nSel = G.sel.size, hiddenSel = selIds().filter(id => !G.rows.some(t => t.id === id)).length;
+  el.innerHTML = `<span>보이는 행 <b>${G.rows.length}</b> / 전체 ${S.tags.length}</span><span>선택 <b>${nSel}</b>${hiddenSel ? ` (필터 밖 ${hiddenSel}개 포함)` : ''}</span><span class="sp"></span><span>${G.active ? `현재 셀: ${esc(fdOf(G.active.k)?.l || '')}` : ''}</span><span><kbd>Enter</kbd> 편집 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 선택 행 모두 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 채우기 · <kbd>Ctrl</kbd>+<kbd>V</kbd> 엑셀 붙여넣기</span>`;
+}
+function renderSide() {
+  const el = $('side'); if (!el) return;
+  const ids = selIds();
+  if (!ids.length) { el.innerHTML = sideHelp(); return; }
+  el.innerHTML = ids.length === 1 ? detailHtml(IDX.get(ids[0])) : batchHtml(ids);
+}
+function sideHelp() {
+  return `<div class="sd"><h3>${ic('bulb')}사용법</h3><dl class="help">
+    <dt>먼저 볼 것</dt><dd>위쪽 필터에서 <b>출처 충돌 → 필수 누락 → 미배정 → 낮은 신뢰도</b> 순서로 봅니다. 나머지는 대부분 맞게 채워져 있습니다.</dd>
+    <dt>고르기</dt><dd>누르기: 한 행 · <kbd>Ctrl</kbd>+누르기: 더하기·빼기 · <kbd>Shift</kbd>+누르기: 범위 · <kbd>Ctrl</kbd>+<kbd>A</kbd>: 보이는 행 모두 · 왼쪽 칸 체크</dd>
+    <dt>고치기</dt><dd>셀 두 번 누르기, <kbd>Enter</kbd>, <kbd>F2</kbd>, 또는 바로 입력. 입력 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd>는 선택한 행 모두에 넣습니다. <kbd>Delete</kbd>는 지우기.</dd>
+    <dt>여러 개 한꺼번에</dt><dd>여러 행을 고르면 이 자리에 <b>일괄 변경</b> 칸이 나옵니다. <kbd>Ctrl</kbd>+<kbd>D</kbd>는 첫 행 값을 아래로 채웁니다.</dd>
+    <dt>엑셀과 주고받기</dt><dd><kbd>Ctrl</kbd>+<kbd>C</kbd>로 현재 열을 복사하고, 엑셀에서 복사한 칸을 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 현재 셀부터 붙여 넣습니다.</dd>
+    <dt>끌어다 놓기</dt><dd>행을 왼쪽 설비(계층 또는 평면도)에 놓으면 위치가 지정됩니다. 열 머리글을 끌면 열 순서가 바뀝니다.</dd>
+    <dt>되돌리기</dt><dd><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>. 모든 변경은 변경 이력에 남습니다.</dd>
+    <dt>배우는 사전</dt><dd>이름에 모르는 조각이 있는 태그를 고치면, 그 조각을 사전에 넣을지 묻습니다. 넣으면 같은 조각이 든 태그가 모두 채워집니다.</dd></dl></div>`;
+}
+function spark(t) {
+  const pf = PROFILE.get(t.name); if (!pf) return '<div class="muted small">이 태그는 가상 이력이 없습니다.</div>';
+  const vs = pf.pts; const lo = val(t, 'eng_low'), hi = val(t, 'eng_high');
+  let mn = pf.min, mx = pf.max; if (lo !== '' && !isNaN(+lo)) mn = Math.min(mn, +lo); if (hi !== '' && !isNaN(+hi)) mx = Math.max(mx, +hi);
+  if (mx === mn) mx = mn + 1;
+  const W = 340, H = 70, y = v => H - 6 - (v - mn) / (mx - mn) * (H - 12), x = i => 4 + i / (vs.length - 1) * (W - 8);
+  let d = '', pen = false;
+  vs.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+  const gl = v => v !== '' && !isNaN(+v) ? `<line x1="4" x2="${W - 4}" y1="${y(+v)}" y2="${y(+v)}" stroke="#c0392b" stroke-dasharray="3 3" stroke-width="1"/>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="background:#fafbfc;border:1px solid var(--line2);border-radius:4px">${gl(lo)}${gl(hi)}<path d="${d}" fill="none" stroke="#2c5bc4" stroke-width="1.4"/></svg>
+    <div class="stat"><span>최소 <b>${rnd(pf.min, 2)}</b></span><span>최대 <b>${rnd(pf.max, 2)}</b></span><span>평균 <b>${rnd(pf.mean, 2)}</b></span><span>서로 다른 값 <b>${pf.distinct}</b></span><span>판정 <b>${pf.kind}</b></span>${pf.lastDays ? `<span style="color:var(--crit)">최근 ${pf.lastDays}일 값 없음</span>` : ''}</div>
+    <div class="muted small">빨간 점선은 범위 상·하한입니다.</div>`;
+}
+function detailHtml(t) {
+  const is = ISS.get(t.id) || [];
+  const rows = S.order.filter(k => fdOf(k) && k !== 'tag_name').map(k => {
+    const fd = fdOf(k); const f = t.f[k]; const v = val(t, k);
+    if (k === 'tag_id') return `<tr><td>${fd.l}</td><td class="v" colspan="2">${esc(v)}</td></tr>`;
+    let h = `<tr class="${f?.alt ? 'cf' : ''}"><td>${fd.l}${isReq(t, k) ? ' <span class="req">*</span>' : ''}</td><td class="v">${v === '' ? '<span class="muted">—</span>' : esc(v)}${fd.t === 'code' && v ? ` <span class="muted" style="font-family:inherit">${esc(codeLabel(k, v))}</span>` : ''}</td><td style="width:120px">${f ? `<span class="srcb ${f.src}">${srcL(f.src)}${f.also?.length ? ' +' + f.also.length : ''}</span> <span class="muted">${Math.round(f.conf * 100)}%</span>` : ''}</td></tr>`;
+    if (f?.alt) {
+      h += `<tr class="alt"><td></td><td colspan="2"><button class="sm" data-act="pick" data-k="${k}" data-i="-1">${srcL(f.src)} 값 ${esc(f.v)} 채택</button></td></tr>`;
+      f.alt.forEach((a, i) => { h += `<tr class="alt"><td></td><td colspan="2"><button class="sm" data-act="pick" data-k="${k}" data-i="${i}">${srcL(a.src)} 값 ${esc(a.v)} 채택</button> ${a.note ? `<span class="muted">${esc(a.note)}</span>` : ''}</td></tr>`; });
+    }
+    return h;
+  }).join('');
+  const kv = (o) => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}: ${v}`).join('\n');
+  return `<div class="sd"><div class="sdh"><span class="sdi" title="${esc(codeLabel('measured_property', val(t, 'measured_property')) || '')}">${ic(PROP_IC[val(t, 'measured_property')] || 'activity')}</span><b>${esc(t.name)}</b>${stBadge(t)}</div><div class="muted">${esc(val(t, 'description'))}</div>
+    <div class="btns"><button class="pri" data-act="confirm" ${errCount(t) ? 'disabled title="오류를 먼저 해결하세요"' : ''}>${ic('check')}확정</button><button data-act="unconfirm" ${t.review === '확정' ? '' : 'disabled'}>후보로</button></div>
+    ${is.length ? `<ul class="iss">${is.map(i => `<li><span class="lv ${i.lv}">${ic(LV_IC[i.lv] || 'triangle')}${i.lv === 'err' ? '오류' : '확인'}</span><span>${esc(i.msg)}</span></li>`).join('')}</ul>` : '<div class="muted small">오류·확인 사항이 없습니다.</div>'}
+    <h4>항목 · 값 · 출처 · 신뢰도</h4><table class="ft">${rows}</table>
+    ${t.unk.length ? `<h4>이름에서 모르는 조각</h4><div class="small">${t.unk.map(x => `<span class="pill mono">${esc(x)}</span>`).join(' ')} <button class="sm ghost" data-act="go" data-v="dict">약어 사전</button></div>` : ''}
+    <h4>최근 30일 값 (가상 이력)</h4>${spark(t)}
+    <h4>원본 행</h4>
+    <div class="small muted">Historian</div><pre class="kv">${esc(kv(t.raw.hist))}</pre>
+    ${t.raw.plc ? `<div class="small muted">PLC 신호 목록</div><pre class="kv">${esc(kv(t.raw.plc))}</pre>` : '<div class="small muted">PLC 신호 목록: 연결된 행 없음</div>'}
+    ${t.raw.dwg ? `<div class="small muted">도면 계기 목록${t.raw.dwgVia ? ' — ' + t.raw.dwgVia : ''}</div><pre class="kv">${esc(kv(t.raw.dwg))}</pre>` : '<div class="small muted">도면 계기 목록: 연결된 행 없음</div>'}
+  </div>`;
+}
+function batchHtml(ids) {
+  const tags = ids.map(id => IDX.get(id));
+  const ecount = tags.filter(t => errCount(t)).length, ccount = tags.filter(hasConflict).length;
+  const eqs = [...new Set(tags.map(t => val(t, 'equipment') || '미배정'))];
+  const editable = S.order.map(fdOf).filter(f => f && !f.ro);
+  const rows = editable.map(f => {
+    const vals = [...new Set(tags.map(t => val(t, f.k)))];
+    const sum = vals.length === 1 ? (vals[0] === '' ? '모두 빈 값' : `모두 ${vals[0]}`) : `${vals.length}가지 값`;
+    let ctl;
+    if (f.t === 'code' || f.t === 'equip') ctl = `<select data-bk="${f.k}"><option value="">(그대로)</option><option value="__clear">(비우기)</option>${codesOf(f.k).map(c => `<option value="${esc(c[0])}">${esc(c[0])}${c[1] ? ' ' + esc(c[1]) : ''}</option>`).join('')}</select>`;
+    else ctl = `<input data-bk="${f.k}" placeholder="(그대로)" ${f.t === 'tag' ? 'list="tagNames"' : ''}>`;
+    return `<tr><td>${f.l}</td><td title="${esc(vals.slice(0, 8).join(', '))}">${esc(sum)}</td><td>${ctl}</td></tr>`;
+  }).join('');
+  return `<div class="sd"><div class="sdh"><h3 style="margin:0">${ids.length}개 태그 선택</h3></div>
+    <div class="muted small">설비 ${eqs.slice(0, 6).map(esc).join(', ')}${eqs.length > 6 ? ' 외' : ''} · 오류 있는 태그 ${ecount}개 · 충돌 ${ccount}개</div>
+    <div class="btns"><button class="pri" data-act="confirm">오류 없는 태그 확정</button><button data-act="unconfirm">후보로</button>${ccount ? '<button data-act="resolveTop">충돌은 신뢰도 높은 값 채택</button>' : ''}<button class="ghost" data-act="selNone">선택 해제</button></div>
+    <h4>일괄 변경 — 바꿀 항목만 고르세요</h4>
+    <table class="bt">${rows}</table>
+    <div class="btns"><button class="pri" data-act="batchApply">선택한 ${ids.length}개에 적용</button><button class="ghost" data-act="batchReset">입력 지우기</button></div>
+    <div class="muted small">설비를 바꾸면 사업장·구역·라인도 평면도 계층에 맞게 바뀝니다. 확정된 태그를 고치면 후보로 돌아갑니다.</div>
+    <datalist id="tagNames">${S.tags.map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div>`;
+}
+
+/* ---- grid interaction ---- */
+function cellEl(id, k) { return document.querySelector(`#gbody tr[data-id="${id}"] td[data-k="${k}"]`); }
+function setActive(id, k, scroll) {
+  G.active = { id, k };
+  document.querySelectorAll('#gbody td.ac').forEach(td => td.classList.remove('ac'));
+  const td = cellEl(id, k); if (td) { td.classList.add('ac'); if (scroll) td.scrollIntoView({ block:'nearest', inline:'nearest' }); }
+  renderFoot();
+}
+function refreshSel() {
+  document.querySelectorAll('#gbody tr[data-id]').forEach(tr => { const s = G.sel.has(tr.dataset.id); tr.classList.toggle('sel', s); const c = tr.querySelector('.ck input'); if (c) c.checked = s; });
+  const ck = document.querySelector('[data-act="ckAll"]'); if (ck) ck.checked = G.rows.length > 0 && G.rows.every(t => G.sel.has(t.id));
+  renderFoot(); renderSide();
+}
+function selectClick(e, id) {
+  const ix = G.rows.findIndex(t => t.id === id);
+  if (e.shiftKey && G.anchor) {
+    const ax = G.rows.findIndex(t => t.id === G.anchor);
+    if (!(e.ctrlKey || e.metaKey)) G.sel.clear();
+    const [a, b] = ax < 0 ? [ix, ix] : [Math.min(ax, ix), Math.max(ax, ix)];
+    for (let i = a; i <= b; i++) G.sel.add(G.rows[i].id);
+  } else if (e.ctrlKey || e.metaKey) { G.sel.has(id) ? G.sel.delete(id) : G.sel.add(id); G.anchor = id; }
+  else { G.sel = new Set([id]); G.anchor = id; }
+  refreshSel();
+}
+function startEdit(id, k, initial) {
+  const fd = fdOf(k);
+  if (!fd) return;
+  if (fd.ro) { toast(fd.ro); return; }
+  const td = cellEl(id, k); if (!td) return;
+  const t = IDX.get(id); const cur = val(t, k);
+  let ed;
+  if (fd.t === 'code' || fd.t === 'equip') {
+    ed = document.createElement('select');
+    ed.innerHTML = `<option value="">(빈 값)</option>` + codesOf(k).map(c => `<option value="${esc(c[0])}" ${c[0] === cur ? 'selected' : ''}>${esc(c[0])}${c[1] ? ' · ' + esc(c[1]) : ''}</option>`).join('');
+    if (cur && !codesOf(k).some(c => c[0] === cur)) ed.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}" selected>${esc(cur)} (목록에 없음)</option>`);
+  } else {
+    ed = document.createElement('input'); ed.value = initial != null ? initial : cur;
+    if (fd.t === 'tag') ed.setAttribute('list', 'tagNamesG');
+  }
+  td.textContent = ''; td.appendChild(ed); ed.focus();
+  if (ed.tagName === 'INPUT' && initial == null) ed.select();
+  G.editing = { id, k, ed, done:false };
+  const finish = (commit, all, move) => {
+    if (!G.editing || G.editing.done) return; G.editing.done = true;
+    const v = ed.value; G.editing = null;
+    if (commit) {
+      const ids = all && G.sel.has(id) ? selIds() : [id];
+      const op = applyChanges(ids.map(x => [x, { [k]: v }]), ids.length > 1 ? `${fd.l} 일괄 입력 (${ids.length}개)` : `${fd.l} 수정`, 'user', true);
+      if (!op) renderBody();
+      if (op && ids.length === 1) learnHint(t, k, normInput(k, v));
+    } else renderBody();
+    if (move) moveActive(move[0], move[1], false);
+    $('gwrap')?.focus({ preventScroll:true });
+  };
+  ed.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true, e.ctrlKey || e.metaKey, (e.ctrlKey || e.metaKey) ? null : [1, 0]); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    else if (e.key === 'Tab') { e.preventDefault(); finish(true, false, [0, e.shiftKey ? -1 : 1]); }
+  });
+  ed.addEventListener('blur', () => finish(true, false));
+  if (ed.tagName === 'SELECT') ed.addEventListener('change', () => finish(true, false));
+  if (!document.getElementById('tagNamesG')) document.body.insertAdjacentHTML('beforeend', `<datalist id="tagNamesG">${S.tags.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`);
+}
+function moveActive(dr, dc, extend) {
+  if (!G.rows.length) return;
+  const cols = gCols();
+  let ri = G.active ? G.rows.findIndex(t => t.id === G.active.id) : 0, ci = G.active ? cols.indexOf(G.active.k) : 0;
+  if (ri < 0) ri = 0; if (ci < 0) ci = 0;
+  ri = Math.max(0, Math.min(G.rows.length - 1, ri + dr)); ci = Math.max(0, Math.min(cols.length - 1, ci + dc));
+  const id = G.rows[ri].id;
+  if (dr) {
+    if (extend) { G.sel.add(id); if (!G.anchor) G.anchor = id; }
+    else { G.sel = new Set([id]); G.anchor = id; }
+    refreshSel();
+  }
+  setActive(id, cols[ci], true);
+}
+function learnHint(t, k, v) {
+  if (!t.unk?.length || !v) return;
+  const toks = t.name.toUpperCase().split(/[_\-.]+/).map(canonTok);
+  let tk = null, kind = null;
+  if (k === 'equipment' && t.unk.includes(toks[0])) { tk = toks[0]; kind = 'equip'; }
+  else if (k === 'measured_property') { tk = t.unk.find(x => x !== toks[0]); kind = 'prop'; }
+  else if (k === 'component') { tk = t.unk.find(x => x !== toks[0]); kind = 'comp'; }
+  if (!tk) return;
+  const n = S.tags.filter(x => x !== t && x.unk.includes(tk)).length;
+  toast(`이름 조각 '${tk}'를 약어 사전에 ${KIND_L[kind]} ${v}(으)로 넣을까요? 같은 조각이 든 태그 ${n}개도 자동으로 채워집니다.`, { label:'사전에 넣고 다시 지정', fn: () => addDict(tk, kind, v, true) });
+}
+function fillDown() {
+  if (!G.active) return; const k = G.active.k; const fd = fdOf(k); if (fd.ro) { toast(fd.ro); return; }
+  const rows = G.rows.filter(t => G.sel.has(t.id)); if (rows.length < 2) { toast('두 행 이상 고른 뒤 Ctrl+D를 누르세요.'); return; }
+  const v = val(rows[0], k);
+  applyChanges(rows.slice(1).map(t => [t.id, { [k]: v }]), `${fd.l} 아래로 채우기 (${rows.length - 1}개)`);
+}
+function clearCells() {
+  if (!G.active) return; const k = G.active.k; const fd = fdOf(k); if (fd.ro) { toast(fd.ro); return; }
+  const ids = G.sel.has(G.active.id) ? selIds() : [G.active.id];
+  applyChanges(ids.map(id => [id, { [k]: '' }]), `${fd.l} 지우기 (${ids.length}개)`);
+}
+function onPaste(text) {
+  if (!G.active) { toast('붙여 넣을 셀을 먼저 누르세요.'); return; }
+  const lines = text.replace(/\r/g, '').split('\n'); if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+  const grid = lines.map(l => l.split('\t'));
+  const cols = gCols(); const ci = cols.indexOf(G.active.k); const ri = G.rows.findIndex(t => t.id === G.active.id);
+  const list = [];
+  if (grid.length === 1 && grid[0].length === 1) {
+    const ids = G.sel.has(G.active.id) ? selIds() : [G.active.id];
+    ids.forEach(id => list.push([id, { [G.active.k]: grid[0][0] }]));
+  } else {
+    grid.forEach((cells, r) => {
+      const t = G.rows[ri + r]; if (!t) return; const ch = {};
+      cells.forEach((v, c) => { const k = cols[ci + c]; if (k && !fdOf(k).ro) ch[k] = v; });
+      list.push([t.id, ch]);
+    });
+  }
+  const op = applyChanges(list, `붙여넣기 (${list.length}행)`);
+  if (op) toast(`붙여 넣었습니다: ${new Set(op.items.map(i => i.id)).size}개 태그, ${op.items.filter(i => !HK.includes(i.k) && i.k !== '__review').length}칸`);
+}
+function onCopy() {
+  if (!G.active) return null;
+  const k = G.active.k;
+  const rows = G.sel.size > 1 ? G.rows.filter(t => G.sel.has(t.id)) : [IDX.get(G.active.id)];
+  return rows.map(t => String(val(t, k))).join('\r\n');
+}
+
+/* ================= view: export ================= */
+function vExport() {
+  if (!S.ran) return needRun();
+  const n = S.tags.length, c = S.tags.filter(t => t.review === '확정').length;
+  const ready = S.tags.filter(t => t.review !== '확정' && !errCount(t)).length, err = S.tags.filter(t => errCount(t)).length;
+  const lines = new Map();
+  for (const t of S.tags) { const l = val(t, 'line') || '(미배정)'; const x = lines.get(l) || { n:0, c:0, e:0, w:0 }; x.n++; if (t.review === '확정') x.c++; if (errCount(t)) x.e++; if (warnCount(t)) x.w++; lines.set(l, x); }
+  const issues = new Map();
+  for (const t of S.tags) for (const i of ISS.get(t.id) || []) { const key = i.lv + '|' + i.msg.replace(/'[^']*'/g, "'…'").replace(/\d+(\.\d+)?/g, '#').replace(/\(.*\)/, ''); const x = issues.get(key) || { lv:i.lv, msg:i.msg, n:0 }; x.n++; issues.set(key, x); }
+  const preview = exportCSV().split('\r\n').slice(0, 4).join('\n');
+  return `<div class="page">
+    ${guide('이 단계에서 할 일', ['확정한 태그만 표준 메타정보로 내보냅니다. 후보로 남은 태그는 내보내지 않습니다 (<b>후보 포함</b>을 고르면 함께 나갑니다).','출처·신뢰도 JSON은 나중에 "이 값은 어디서 왔나"를 확인할 때 씁니다. 변경 이력과 함께 보관하세요.','사업장 확장 항목은 열 이름이 x_로 시작하고, 정의 파일에 사유와 요청자가 함께 나갑니다.'])}
+    <div class="cards" style="margin-top:14px">
+      <div class="kpi ik"><span class="ki">${ic('table')}</span><div class="v">${n}</div><div class="l">전체 태그</div></div>
+      <div class="kpi ik"><span class="ki">${ic('checkc')}</span><div class="v">${c}</div><div class="l">확정 (${pct(c, n)}%)</div></div>
+      <div class="kpi ik"><span class="ki">${ic('hourglass')}</span><div class="v">${ready}</div><div class="l">오류 없는 후보 — 바로 확정 가능</div></div>
+      <div class="kpi err ik"><span class="ki">${ic('octagon')}</span><div class="v">${err}</div><div class="l">오류 있는 태그</div></div>
+    </div>
+    <div class="next" style="margin-top:12px"><button class="pri" data-act="confirmReady" ${ready ? '' : 'disabled'}>${ic('check')}오류 없는 후보 ${ready}개 확정</button><button data-act="go" data-v="review">검토·수정으로</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px">
+      <div class="card"><h3>${ic('line')}라인별 진행</h3><table class="t small"><tr><th>라인</th><th class="num">태그</th><th class="num">확정</th><th class="num">오류</th><th class="num">확인</th><th>확정률</th></tr>
+        ${[...lines.entries()].sort().map(([l, x]) => `<tr><td>${esc(l)}</td><td class="num">${x.n}</td><td class="num">${x.c}</td><td class="num">${x.e || ''}</td><td class="num">${x.w || ''}</td><td><span class="pbar"><b style="width:${pct(x.c, x.n)}%"></b></span> ${pct(x.c, x.n)}%</td></tr>`).join('')}</table></div>
+      <div class="card"><h3>${ic('triangle')}남은 확인 사항</h3>${issues.size ? `<table class="t small"><tr><th></th><th>내용 (예)</th><th class="num">태그</th></tr>${[...issues.values()].sort((a, b) => (a.lv > b.lv ? 1 : -1) || b.n - a.n).slice(0, 14).map(x => `<tr><td><span class="lv ${x.lv}">${ic(LV_IC[x.lv] || 'triangle')}${x.lv === 'err' ? '오류' : '확인'}</span></td><td>${esc(x.msg)}</td><td class="num">${x.n}</td></tr>`).join('')}</table>` : '<div class="empty small">남은 확인 사항이 없습니다.</div>'}</div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>${ic('download')}내보내기</h3>
+      <div class="row" style="margin-bottom:10px"><label><input type="checkbox" id="exAll"> 후보 포함</label><span class="muted small">기본은 확정한 태그만 내보냅니다.</span></div>
+      <div class="row">
+        <button class="pri" data-act="exp" data-v="csv">${ic('download')}표준 메타정보 CSV</button>
+        <button data-act="exp" data-v="json">출처·신뢰도 포함 JSON</button>
+        <button data-act="exp" data-v="log">변경 이력 CSV</button>
+        <button data-act="exp" data-v="dict">약어 사전 CSV</button>
+        <button data-act="exp" data-v="ext" ${S.ext.length ? '' : 'disabled'}>사업장 확장 항목 정의 CSV</button>
+      </div>
+      <h4>미리보기 (표준 메타정보 CSV 앞부분)</h4><pre class="kv" style="max-height:120px;overflow:auto">${esc(preview)}</pre></div>
+  </div>`;
+}
+function exportTags(all) { return S.tags.filter(t => all || t.review === '확정'); }
+function exportCSV(all = true) {
+  const cols = S.order.filter(k => fdOf(k));
+  return toCSV([[...cols, 'review_status'], ...exportTags(all).map(t => [...cols.map(k => val(t, k)), t.review === '확정' ? 'CONFIRMED' : 'CANDIDATE'])]);
+}
+function exportFile(kind) {
+  const all = !!$('exAll')?.checked;
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (kind === 'csv') { const n = exportTags(all).length; if (!n) { toast('확정한 태그가 없습니다. "후보 포함"을 고르거나 먼저 확정하세요.'); return; } download(`tag_meta_${SITE.code}_${stamp}.csv`, exportCSV(all), 'text/csv'); }
+  if (kind === 'json') {
+    const doc = { standard:'tag-meta-core', version:'0.1', site:SITE.code, exported_at:new Date().toISOString(), note:'가상 데이터', extensions:S.ext,
+      tags: exportTags(all).map(t => ({ tag_id:t.id, tag_name:t.name, review_status:t.review === '확정' ? 'CONFIRMED' : 'CANDIDATE', fields:Object.fromEntries(Object.entries(t.f).map(([k, f]) => [k, { value:f.v, source:f.src, also:f.also || [], confidence:f.conf, note:f.note || '' }])) })) };
+    download(`tag_meta_${SITE.code}_${stamp}.json`, JSON.stringify(doc, null, 2), 'application/json');
+  }
+  if (kind === 'log') {
+    const rows = [['time','action','source','tag_name','field','old','new']];
+    for (const op of S.log) {
+      const tm = new Date(op.t).toLocaleString('ko-KR', { hour12:false });
+      if (!op.items) { rows.push([tm, op.label, op.src, '', '', '', '']); continue; }
+      for (const it of op.items) rows.push([tm, op.label, op.src, IDX.get(it.id)?.name || it.id, it.k === '__review' ? 'review_status' : it.k, typeof it.old === 'string' ? it.old : it.old?.v ?? '', typeof it.nw === 'string' ? it.nw : it.nw?.v ?? '']);
+    }
+    download(`tag_meta_change_log_${stamp}.csv`, toCSV(rows), 'text/csv');
+  }
+  if (kind === 'dict') download(`tag_abbreviation_${SITE.code}.csv`, toCSV([['token','kind','value','label','origin'], ...S.dict.map(d => [d.tk, d.kind, d.v, d.l, d.o])]), 'text/csv');
+  if (kind === 'ext') download(`site_extension_fields_${SITE.code}.csv`, toCSV([['key','label','options','reason','requester','created'], ...S.ext.map(e => [e.key, e.label, e.options || '', e.reason, e.by, e.at])]), 'text/csv');
+  S.seen.exported = 1; save(); renderSteps();
+}
+function download(name, text, mime) {
+  if (EMBED) { showText(name, text); return; }
+  const blob = new Blob([mime === 'application/json' ? text : '﻿' + text], { type: mime + ';charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  toast(`내려받기: ${name}`);
+}
+function showText(title, text) {
+  modal(title, `<div class="row" style="margin-bottom:8px"><button class="pri" data-act="copyText">복사</button><span class="muted small">${EMBED ? '공유 페이지에서는 파일 내려받기가 막혀 있어 내용을 보여 줍니다. 복사해서 파일로 저장하세요.' : ''}</span></div><textarea id="mText" readonly>${esc(text)}</textarea>`);
+}
+function copyText(text, el) {
+  const done = () => toast('복사했습니다.');
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => { el?.select(); try { document.execCommand('copy'); done(); } catch { toast('복사하지 못했습니다. 직접 선택해 복사하세요.'); } });
+  else { el?.select(); try { document.execCommand('copy'); done(); } catch { toast('복사하지 못했습니다.'); } }
+}
+
+/* ================= tools ================= */
+function vDict() {
+  const unk = S.ran ? unknownTokens() : [];
+  const kinds = Object.keys(KIND_L);
+  return `<div class="page">
+    ${guide('약어 사전', ['태그 이름을 _ 로 나눈 조각마다 뜻을 적습니다. 이 사전이 이름 해석의 근거입니다.','사전은 사업장마다 다를 수 있습니다. 여기서 더한 항목은 "사용자"로 표시되고, 내보내기에서 사업장 사전으로 따로 받습니다.','ISA-5.1 계기 기호(TT01, PIC02 등)는 숫자를 떼고 TT, PIC로 찾습니다.'])}
+    <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-top:14px">
+      <div class="card"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">사전 ${S.dict.length}개</h3><span class="sp"></span><button data-act="rerun" ${S.ran ? '' : 'disabled'}>사전으로 다시 지정</button></div>
+        <div class="row" style="margin-bottom:8px"><input id="dTk" placeholder="조각 (예: MR1)" style="width:120px"><select id="dKind">${kinds.map(k => `<option value="${k}">${KIND_L[k]}</option>`).join('')}</select><input id="dV" placeholder="값 (예: MXROL)" style="width:120px"><input id="dL" placeholder="뜻 (선택)" style="width:120px"><button class="pri" data-act="dictAdd">추가</button></div>
+        <div class="tbl-scroll"><table class="t small"><tr><th>조각</th><th>종류</th><th>값</th><th>뜻</th><th>출처</th><th></th></tr>
+        ${S.dict.slice().sort((a, b) => (a.o === b.o ? 0 : a.o === '사용자' ? -1 : 1) || a.kind.localeCompare(b.kind) || a.tk.localeCompare(b.tk)).map(d => `<tr><td class="mono"><b>${esc(d.tk)}</b></td><td>${KIND_L[d.kind]}</td><td class="mono">${esc(d.v)}</td><td>${esc(d.l || (d.kind === 'prop' ? codeLabel('measured_property', d.v) : d.kind === 'role' ? codeLabel('signal_role', d.v) : ''))}</td><td>${d.o === '사용자' ? '<span class="chip ai">사용자</span>' : '<span class="chip">기본</span>'}</td><td><button class="sm ghost" data-act="dictDel" data-v="${esc(d.tk)}">지우기</button></td></tr>`).join('')}</table></div></div>
+      <div class="card"><h3>모르는 이름 조각</h3>${S.ran ? unkTable(unk) : '<div class="empty small">자동 지정을 실행하면 나옵니다.</div>'}</div>
+    </div></div>`;
+}
+const TPL_FIELDS = ['component','measured_property','signal_role','value_kind','data_type','unit','eng_low','eng_high',...ALARMS,'aggregation','scan_sec','criticality'];
+let TPL = { src:'', tgt:new Set(), onlyDone:false };
+function tplPlan() {
+  const src = TPL.src; if (!src) return [];
+  const pre = src + '_';
+  const srcTags = new Map(S.tags.filter(t => t.name.startsWith(pre) && (!TPL.onlyDone || t.review === '확정')).map(t => [t.name.slice(pre.length), t]));
+  const out = [];
+  for (const tg of TPL.tgt) {
+    for (const t of S.tags.filter(x => x.name.startsWith(tg + '_'))) {
+      const s = srcTags.get(t.name.slice(tg.length + 1)); if (!s) continue;
+      const ch = {};
+      for (const k of TPL_FIELDS) { const sv = val(s, k), tv = val(t, k); if (sv !== '' && sv !== tv) ch[k] = sv; else if (sv !== '' && t.f[k]?.alt) ch[k] = sv; }
+      if (Object.keys(ch).length) out.push({ t, s, ch });
+    }
+  }
+  return out;
+}
+function vTpl() {
+  if (!S.ran) return needRun();
+  const lay = layoutRows();
+  const st = eqStats();
+  const cls = TPL.src ? lay.find(r => r.equipment === TPL.src)?.equipment_class : '';
+  const same = lay.filter(r => r.equipment_class === cls && r.equipment !== TPL.src);
+  const plan = tplPlan();
+  const nCh = plan.reduce((a, p) => a + Object.keys(p.ch).length, 0);
+  return `<div class="page">
+    ${guide('설비 템플릿', ['같은 형식의 설비가 여러 대면 한 대만 꼼꼼히 검토하고, 그 값을 나머지 설비에 복제합니다.','태그 이름에서 설비 코드를 뺀 나머지(예: ROLL_01_RET_TEMP_PV)가 같은 태그끼리 짝을 짓습니다.','설명, 위치, 루프, 짝 태그처럼 설비마다 다른 항목은 복제하지 않습니다. 복제한 값은 "템플릿" 출처로 남습니다.'])}
+    <div class="card" style="margin-top:14px"><div class="row">
+      <label>원본 설비 <select id="tplSrc"><option value="">고르세요</option>${lay.map(r => { const c = st.get(r.equipment) || { n:0, done:0 }; return `<option value="${esc(r.equipment)}" ${TPL.src === r.equipment ? 'selected' : ''}>${esc(r.equipment)} ${esc(r.equipment_name)} · ${esc(r.equipment_class)} · 확정 ${pct(c.done, c.n)}%</option>`; }).join('')}</select></label>
+      <label><input type="checkbox" id="tplDone" ${TPL.onlyDone ? 'checked' : ''}> 확정한 원본 태그만 쓰기</label></div>
+      ${TPL.src ? `<div class="row" style="margin-top:10px"><span class="muted">같은 종류(${esc(cls || '-')}) 설비:</span>${same.length ? same.map(r => `<label><input type="checkbox" data-tgt="${esc(r.equipment)}" ${TPL.tgt.has(r.equipment) ? 'checked' : ''}> ${esc(r.equipment)} ${esc(r.equipment_name)}</label>`).join('') : '<span class="muted">없음</span>'}</div>` : ''}
+    </div>
+    ${TPL.src && TPL.tgt.size ? `<div class="card" style="margin-top:14px"><div class="row"><h3 style="margin:0">바뀔 내용: 태그 ${plan.length}개, ${nCh}칸</h3><span class="sp"></span><button class="pri" data-act="tplApply" ${plan.length ? '' : 'disabled'}>템플릿 적용</button></div>
+      ${plan.length ? `<div class="tbl-scroll" style="margin-top:8px"><table class="t small"><tr><th>대상 태그</th><th>항목</th><th>지금</th><th>바뀔 값 (원본)</th></tr>${plan.flatMap(p => Object.entries(p.ch).map(([k, v], i) => `<tr><td class="mono">${i ? '' : esc(p.t.name)}</td><td>${fdOf(k).l}</td><td class="mono">${esc(val(p.t, k)) || '<span class="muted">—</span>'}${p.t.f[k]?.alt ? ' <i class="mk cf">!</i>' : ''}</td><td class="mono"><b>${esc(v)}</b></td></tr>`)).join('')}</table></div>` : '<div class="empty small">원본과 다른 값이 없습니다.</div>'}</div>` : ''}
+  </div>`;
+}
+function vExt() {
+  return `<div class="page">
+    ${guide('사업장 확장 항목', ['공통 표준에 없는 항목이 이 공장에만 필요하면 여기서 더합니다. 이름은 x_로 시작합니다 (예: x_p01_shift_group).','공통 항목의 뜻은 바꿀 수 없습니다. 확장마다 사유와 요청자를 남겨 나중에 공통 항목으로 올릴지 판단합니다.','더한 항목은 검토 표의 열로 나옵니다 (열 선택에서 숨길 수 있음).'])}
+    <div class="card" style="margin-top:14px"><h3>새 확장 항목</h3><div class="row">
+      <input id="xKey" placeholder="x_p01_..." style="width:170px"><input id="xLabel" placeholder="화면 이름 (예: 근무조 묶음)" style="width:180px">
+      <input id="xOpts" placeholder="값 목록 (쉼표로, 비우면 자유 입력)" style="width:240px"><input id="xReason" placeholder="사유 (필수)" style="width:240px"><input id="xBy" placeholder="요청자 (필수)" style="width:110px">
+      <button class="pri" data-act="extAdd">추가</button></div></div>
+    <div class="card" style="margin-top:14px"><h3>확장 항목 ${S.ext.length}개</h3>${S.ext.length ? `<table class="t small"><tr><th>이름</th><th>화면 이름</th><th>값 목록</th><th>사유</th><th>요청자</th><th>만든 날</th><th class="num">채운 태그</th><th></th></tr>${S.ext.map(e => `<tr><td class="mono">${esc(e.key)}</td><td>${esc(e.label)}</td><td>${esc(e.options || '자유 입력')}</td><td>${esc(e.reason)}</td><td>${esc(e.by)}</td><td>${esc(e.at)}</td><td class="num">${S.tags.filter(t => val(t, e.key) !== '').length}</td><td><button class="sm ghost" data-act="extDel" data-v="${esc(e.key)}">${ARM === 'ext:' + e.key ? '한 번 더 누르면 삭제' : '지우기'}</button></td></tr>`).join('')}</table>` : '<div class="empty small">아직 없습니다. 예: 롤 위치(x_roll_position: 상, 중, 하), 근무조 묶음 등</div>'}</div>
+  </div>`;
+}
+function vLog() {
+  const ops = S.log.slice().reverse();
+  return `<div class="page">
+    ${guide('변경 이력', ['사람이 바꾼 값, 템플릿 적용, 확정, 사전 추가가 모두 남습니다. 자동 지정 값은 이력에 남기지 않고 출처·신뢰도로 남깁니다.','가장 최근 변경부터 되돌릴 수 있습니다 (Ctrl+Z). 자동 지정을 다시 실행하면 그 전 변경은 되돌리지 않습니다 (값은 그대로 유지).'])}
+    <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">${S.log.length}건</h3><span class="sp"></span><button data-act="undo">최근 변경 되돌리기</button><button data-act="exp" data-v="log">CSV로 받기</button></div>
+    ${ops.length ? `<div class="tbl-scroll"><table class="t small"><tr><th style="width:150px">시각</th><th>내용</th><th>출처</th><th class="num">태그</th><th class="num">칸</th><th>예</th></tr>${ops.map(o => { const ids = o.items ? [...new Set(o.items.map(i => i.id))] : []; const ex = o.items?.find(i => !HK.includes(i.k)); return `<tr><td>${new Date(o.t).toLocaleString('ko-KR', { hour12:false })}</td><td>${esc(o.label)}</td><td>${srcL(o.src)}</td><td class="num">${ids.length || ''}</td><td class="num">${o.items ? o.items.filter(i => !HK.includes(i.k)).length : ''}</td><td class="mono">${ex ? esc((IDX.get(ex.id)?.name || '') + ' · ' + (ex.k === '__review' ? '상태' : ex.k) + ': ' + (typeof ex.old === 'string' ? ex.old : ex.old?.v ?? '—') + ' → ' + (typeof ex.nw === 'string' ? ex.nw : ex.nw?.v ?? '—')) : ''}</td></tr>`; }).join('')}</table></div>` : '<div class="empty small">아직 변경이 없습니다.</div>'}</div></div>`;
+}
+function colPicker() {
+  const groups = {}; for (const k of S.order) { const f = fdOf(k); if (!f) continue; (groups[f.g] ??= []).push(f); }
+  const h = new Set(S.hidden);
+  modal('열 선택', `<div class="colpick">${Object.entries(groups).map(([g, fs]) => `<h4>${g}</h4>${fs.map(f => `<label><input type="checkbox" data-colv="${f.k}" ${h.has(f.k) ? '' : 'checked'}> ${esc(f.l)}${f.req ? ' <span class="req">*</span>' : ''}</label>`).join('')}`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button data-act="colsDefault">기본값으로</button><span class="muted small">열 순서는 표의 머리글을 끌어서 바꿉니다.</span></div>`);
+}
+
+/* ================= events ================= */
+let ARM = '';
+const ACT = {
+  go: a => { S.view = a.dataset.v; save(); render(); },
+  reset: a => {
+    if (ARM !== 'reset') { ARM = 'reset'; a.textContent = '한 번 더 누르면 모두 지움'; setTimeout(() => { if (ARM === 'reset') { ARM = ''; a.textContent = '처음부터 다시'; } }, 4000); return; }
+    ARM = ''; a.textContent = '처음부터 다시'; S = fresh(); LMAP = null; Object.assign(G, { node:'', quick:'', preset:'all', filters:{}, sel:new Set(), active:null, anchor:null }); reindex(); recalc(); save(); render(); toast('처음 상태로 돌렸습니다.');
+  },
+  mclose: () => closeModal(),
+  toastX: () => $('toast').classList.add('hidden'),
+  toastAct: () => { $('toast').classList.add('hidden'); const f = TOAST_FN; TOAST_FN = null; f?.(); },
+  tplDown: a => download(`양식_${a.dataset.v}.csv`, templateCSV(a.dataset.v), 'text/csv'),
+  prompt: a => { const k = a.dataset.v; modal(`AI 지시문 — ${SRC[k].name}`, `<div class="row" style="margin-bottom:8px"><button class="pri" data-act="copyText">복사</button><span class="muted small">AI 도구에 원본 자료(${esc(SRC[k].from)})를 첨부하고 이 지시문을 붙여 넣으세요. 도면·프로그램은 사내 승인된 도구에만 넣습니다.</span></div><textarea id="mText" readonly>${esc(aiPrompt(k))}</textarea>`); },
+  copyText: () => { const el = $('mText'); copyText(el.value, el); },
+  sample1: a => { const k = a.dataset.v; ingest(k, sampleCSV(k), SAMPLE_FILE[k]); save(); render(); toast(`${SRC[k].name}: 샘플 ${S.up[k].rows.length}행 반영`); },
+  sampleAll: () => { SRC_KEYS.forEach(k => ingest(k, sampleCSV(k), SAMPLE_FILE[k])); save(); render(); toast('샘플 자료 4종을 넣었습니다. 검사 결과를 확인한 뒤 자동 지정을 실행하세요.'); },
+  clearUp: a => { delete S.up[a.dataset.v]; LMAP = null; save(); render(); },
+  preview: a => {
+    const k = a.dataset.v, u = S.up[k]; const cols = SRC[k].cols.map(c => c[0]);
+    const all = [...u.rows.map(o => ({ o, ok:true })), ...u.bad.map(b => ({ o:b.o, ok:false, why:b.why, line:b.line }))];
+    modal(`${SRC[k].name} — ${u.file}`, `<div class="muted small" style="margin-bottom:6px">반영 ${u.rows.length}행 · 제외 ${u.bad.length}행${u.bad.length ? ' (위쪽에 먼저 보입니다)' : ''}</div><div class="tbl-scroll"><table class="t small"><tr><th>상태</th>${cols.map(c => `<th class="mono">${c}</th>`).join('')}</tr>${all.sort((x, y) => x.ok - y.ok).map(r => `<tr ${r.ok ? '' : 'style="background:var(--critbg)"'}><td>${r.ok ? '반영' : `<span title="${esc(r.why)}">제외 (${r.line}행)</span>`}</td>${cols.map(c => `<td class="mono">${esc(r.o[c] ?? '')}</td>`).join('')}</tr>`).join('')}</table></div>`);
+  },
+  run: () => { runPipeline(); S.view = 'auto'; save(); render(); toast(`자동 지정 완료: 태그 ${S.tags.length}개`); },
+  rerun: () => rerunPipeline(''),
+  unkAdd: a => { const i = a.dataset.v; addDict(a.dataset.tk, $('uk_' + i).value, $('uv_' + i).value, true); },
+  dictAdd: () => { if (addDict($('dTk').value, $('dKind').value, $('dV').value, false)) { const d = S.dict[S.dict.length - 1]; d.l = $('dL').value.trim(); save(); render(); toast(`추가했습니다: ${d.tk}. "사전으로 다시 지정"을 눌러 반영하세요.`); } },
+  dictDel: a => { S.dict = S.dict.filter(d => d.tk !== a.dataset.v); logInfo(`약어 사전에서 지움: ${a.dataset.v}`); save(); render(); toast(`${a.dataset.v}를 지웠습니다. "사전으로 다시 지정"을 눌러 반영하세요.`); },
+  lt: a => { G.lt = a.dataset.v; document.querySelectorAll('[data-act="lt"]').forEach(b => b.classList.toggle('on', b === a)); renderLeft(); },
+  preset: a => { G.preset = a.dataset.v; renderPresets(); renderBody(); },
+  clearFilters: () => { G.filters = {}; G.quick = ''; G.preset = 'all'; G.node = ''; if ($('gq')) $('gq').value = ''; renderPresets(); renderHead(); renderLeft(); renderBody(); },
+  cols: () => colPicker(),
+  colsDefault: () => { S.order = [...FIELDS.map(f => f.k), ...S.ext.map(e => e.key)]; S.hidden = FIELDS.filter(f => f.hide).map(f => f.k); save(); closeModal(); renderHead(); renderBody(); },
+  undo: () => undo(), redo: () => redo(),
+  mToggle: () => { S.mOpen = !S.mOpen; save(); renderMissions(); },
+  ckAll: a => { if (a.checked) G.rows.forEach(t => G.sel.add(t.id)); else G.rows.forEach(t => G.sel.delete(t.id)); refreshSel(); },
+  selNone: () => { G.sel.clear(); refreshSel(); },
+  confirm: () => setReview(selIds(), '확정'),
+  unconfirm: () => setReview(selIds(), '후보'),
+  confirmReady: () => setReview(S.tags.filter(t => t.review !== '확정' && !errCount(t)).map(t => t.id), '확정'),
+  pick: a => {
+    const t = IDX.get(selIds()[0]); const k = a.dataset.k, i = +a.dataset.i; const f = t.f[k];
+    const c = i < 0 ? { v:f.v, src:f.src } : f.alt[i];
+    applyChanges([[t.id, { [k]: { v:c.v, note:`출처 충돌 해결: ${srcL(c.src)} 값 채택` } }]], `${fdOf(k).l} 충돌 해결`);
+  },
+  resolveTop: () => {
+    const list = selIds().map(id => { const t = IDX.get(id); const ch = {}; for (const [k, f] of Object.entries(t.f)) if (f.alt) ch[k] = { v:f.v, note:`출처 충돌 해결: ${srcL(f.src)} 값 채택 (일괄)` }; return [id, ch]; });
+    applyChanges(list, '충돌 일괄 해결 (신뢰도 높은 값)');
+  },
+  batchApply: () => {
+    const ch = {};
+    document.querySelectorAll('[data-bk]').forEach(el => { const v = el.value; if (v === '') return; ch[el.dataset.bk] = v === '__clear' ? '' : v; });
+    if (!Object.keys(ch).length) { toast('바꿀 항목을 하나 이상 고르세요.'); return; }
+    const ids = selIds();
+    applyChanges(ids.map(id => [id, ch]), `일괄 변경 ${Object.keys(ch).map(k => fdOf(k).l).join('·')} (${ids.length}개)`);
+  },
+  batchReset: () => document.querySelectorAll('[data-bk]').forEach(el => el.value = ''),
+  exp: a => exportFile(a.dataset.v),
+  tplApply: () => {
+    const plan = tplPlan(); if (!plan.length) return;
+    const op = applyChanges(plan.map(p => [p.t.id, p.ch]), `템플릿 적용 ${TPL.src} → ${[...TPL.tgt].join(', ')}`, 'template');
+    if (op) toast(`템플릿을 적용했습니다: 태그 ${plan.length}개`);
+  },
+  extAdd: () => {
+    const key = $('xKey').value.trim(), label = $('xLabel').value.trim(), options = $('xOpts').value.trim(), reason = $('xReason').value.trim(), by = $('xBy').value.trim();
+    if (!/^x_[a-z0-9_]+$/.test(key)) { toast('이름은 x_로 시작하고 영문 소문자·숫자·_만 씁니다.'); return; }
+    if (S.ext.some(e => e.key === key) || FD[key]) { toast('같은 이름이 이미 있습니다.'); return; }
+    if (!label || !reason || !by) { toast('화면 이름, 사유, 요청자를 모두 적으세요.'); return; }
+    S.ext.push({ key, label, options, reason, by, at: new Date().toISOString().slice(0, 10) }); S.order.push(key);
+    logInfo(`사업장 확장 항목 추가: ${key} (${label})`); save(); render(); toast(`${key}를 더했습니다. 검토 표에 열로 나옵니다.`);
+  },
+  extDel: a => {
+    const k = a.dataset.v;
+    if (ARM !== 'ext:' + k) { ARM = 'ext:' + k; render(); setTimeout(() => { if (ARM === 'ext:' + k) { ARM = ''; if (S.view === 'ext') render(); } }, 4000); return; }
+    ARM = ''; S.ext = S.ext.filter(e => e.key !== k); S.order = S.order.filter(x => x !== k); S.hidden = S.hidden.filter(x => x !== k);
+    for (const t of S.tags) delete t.f[k];
+    logInfo(`사업장 확장 항목 삭제: ${k}`); recalc(); save(); render();
+  },
+};
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]');
+  if (a) { if (a.tagName === 'INPUT' && a.type === 'checkbox') { ACT[a.dataset.act]?.(a, e); return; } ACT[a.dataset.act]?.(a, e); return; }
+  if (e.target === $('modal')) { closeModal(); return; }
+  const nd = e.target.closest('[data-node]');
+  if (nd && nd.closest('#lt')) { G.node = G.node === nd.dataset.node && nd.dataset.node ? '' : nd.dataset.node; renderLeft(); renderBody(); return; }
+  const th = e.target.closest('#ghead th[data-sort]');
+  if (th) { const k = th.dataset.sort; G.sort = G.sort.k === k ? (G.sort.dir > 0 ? { k, dir:-1 } : { k:'', dir:1 }) : { k, dir:1 }; renderHead(); renderBody(); return; }
+  const tr = e.target.closest('#gbody tr[data-id]');
+  if (tr) {
+    if (G.editing && tr.contains(G.editing.ed)) return;
+    const id = tr.dataset.id;
+    if (e.target.closest('td.ck')) { G.sel.has(id) ? G.sel.delete(id) : G.sel.add(id); G.anchor = id; refreshSel(); return; }
+    selectClick(e, id);
+    const td = e.target.closest('td[data-k]'); if (td) setActive(id, td.dataset.k);
+    $('gwrap')?.focus({ preventScroll:true });
+  }
+});
+document.addEventListener('dblclick', e => {
+  const td = e.target.closest('#gbody td[data-k]'); if (!td) return;
+  const id = td.parentElement.dataset.id; setActive(id, td.dataset.k); startEdit(id, td.dataset.k);
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.id === 'gq') { G.quick = el.value; renderBody(); return; }
+  if (el.dataset.fk && el.tagName === 'INPUT') { G.filters[el.dataset.fk] = el.value; renderBody(); }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.fk && el.tagName === 'SELECT') { G.filters[el.dataset.fk] = el.value; renderBody(); return; }
+  if (el.dataset.file) { const f = el.files?.[0]; if (f) readFile(el.dataset.file, f); el.value = ''; return; }
+  if (el.dataset.colv) { const k = el.dataset.colv; S.hidden = el.checked ? S.hidden.filter(x => x !== k) : [...S.hidden, k]; save(); renderHead(); renderBody(); return; }
+  if (el.id === 'tplSrc') { TPL.src = el.value; TPL.tgt = new Set(); render(); return; }
+  if (el.id === 'tplDone') { TPL.onlyDone = el.checked; render(); return; }
+  if (el.dataset.tgt) { el.checked ? TPL.tgt.add(el.dataset.tgt) : TPL.tgt.delete(el.dataset.tgt); render(); return; }
+  if (el.dataset.bk) { el.closest('tr')?.classList.toggle('chg', el.value !== ''); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('modal').classList.contains('hidden')) { closeModal(); return; }
+  if (S.view !== 'review' || !$('gbody') || G.editing) return;
+  const tg = e.target; if (tg.closest && tg.closest('input,select,textarea') && tg.id !== 'gwrap') return;
+  if (!$('modal').classList.contains('hidden')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); G.rows.forEach(t => G.sel.add(t.id)); refreshSel(); return; }
+  if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); fillDown(); return; }
+  if (!G.active) { if (['ArrowDown','ArrowUp','Enter'].includes(e.key) && G.rows.length) { e.preventDefault(); moveActive(0, 0, false); setActive(G.rows[0].id, gCols()[0], true); } return; }
+  const map = { ArrowDown:[1, 0], ArrowUp:[-1, 0], ArrowRight:[0, 1], ArrowLeft:[0, -1] };
+  if (map[e.key]) { e.preventDefault(); moveActive(...map[e.key], e.shiftKey); return; }
+  if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startEdit(G.active.id, G.active.k); return; }
+  if (e.key === ' ') { e.preventDefault(); const id = G.active.id; G.sel.has(id) ? G.sel.delete(id) : G.sel.add(id); refreshSel(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clearCells(); return; }
+  if (e.key === 'Escape') { G.sel.clear(); refreshSel(); return; }
+  if (!mod && e.key.length === 1) { const fd = fdOf(G.active.k); if (fd && !fd.ro && fd.t !== 'code' && fd.t !== 'equip') { e.preventDefault(); startEdit(G.active.id, G.active.k, e.key); } }
+});
+document.addEventListener('paste', e => {
+  if (S.view !== 'review' || G.editing) return;
+  const tg = e.target; if (tg.closest && tg.closest('input,select,textarea')) return;
+  const text = e.clipboardData?.getData('text/plain'); if (text == null) return;
+  e.preventDefault(); onPaste(text);
+});
+document.addEventListener('copy', e => {
+  if (S.view !== 'review' || G.editing) return;
+  const tg = e.target; if (tg.closest && tg.closest('input,select,textarea')) return;
+  const t = onCopy(); if (t == null) return; e.preventDefault(); e.clipboardData.setData('text/plain', t); toast('현재 열 값을 복사했습니다. 엑셀에 붙여 넣을 수 있습니다.');
+});
+/* drag and drop: files, rows → equipment, column order */
+let DRAG_COL = '';
+document.addEventListener('dragstart', e => {
+  const th = e.target.closest?.('#ghead th[data-col]');
+  if (th) { DRAG_COL = th.dataset.col; e.dataTransfer.setData('application/x-col', DRAG_COL); e.dataTransfer.effectAllowed = 'move'; return; }
+  const tr = e.target.closest?.('#gbody tr[data-id]');
+  if (tr) {
+    const id = tr.dataset.id;
+    if (!G.sel.has(id)) { G.sel = new Set([id]); G.anchor = id; refreshSel(); }
+    const ids = selIds();
+    e.dataTransfer.setData('application/x-tags', JSON.stringify(ids)); e.dataTransfer.effectAllowed = 'move';
+    const g = document.createElement('div'); g.textContent = `태그 ${ids.length}개 → 설비에 놓기`;
+    g.style.cssText = 'position:absolute;top:-100px;padding:4px 10px;background:#2c5bc4;color:#fff;border-radius:6px;font-size:12px';
+    document.body.appendChild(g); e.dataTransfer.setDragImage(g, 10, 10); setTimeout(() => g.remove(), 0);
+  }
+});
+document.addEventListener('dragover', e => {
+  const types = [...(e.dataTransfer?.types || [])];
+  const up = e.target.closest?.('[data-upsrc]');
+  if (up && types.includes('Files')) { e.preventDefault(); up.classList.add('over'); return; }
+  const dz = e.target.closest?.('[data-drop]');
+  if (dz && types.includes('application/x-tags')) { e.preventDefault(); document.querySelectorAll('.dover').forEach(x => x !== dz && x.classList.remove('dover')); dz.classList.add('dover'); return; }
+  const th = e.target.closest?.('#ghead th[data-col]');
+  if (th && types.includes('application/x-col')) { e.preventDefault(); document.querySelectorAll('.dragto').forEach(x => x.classList.remove('dragto')); th.classList.add('dragto'); }
+});
+document.addEventListener('dragleave', e => {
+  const up = e.target.closest?.('[data-upsrc]'); if (up && !up.contains(e.relatedTarget)) up.classList.remove('over');
+  const dz = e.target.closest?.('[data-drop]'); if (dz && !dz.contains(e.relatedTarget)) dz.classList.remove('dover');
+});
+document.addEventListener('dragend', () => document.querySelectorAll('.dover,.dragto,.over').forEach(x => x.classList.remove('dover', 'dragto', 'over')));
+document.addEventListener('drop', e => {
+  const up = e.target.closest?.('[data-upsrc]');
+  if (up && e.dataTransfer.files?.length) { e.preventDefault(); up.classList.remove('over'); readFile(up.dataset.upsrc, e.dataTransfer.files[0]); return; }
+  const dz = e.target.closest?.('[data-drop]');
+  const tags = e.dataTransfer.getData('application/x-tags');
+  if (dz && tags) {
+    e.preventDefault(); dz.classList.remove('dover');
+    const ids = JSON.parse(tags), eq = dz.dataset.drop;
+    const op = applyChanges(ids.map(id => [id, { equipment: eq }]), `끌어서 설비 배정 → ${eq} (${ids.length}개)`);
+    if (op) toast(`${ids.length}개 태그를 ${eq}에 배정했습니다. 사업장·구역·라인도 함께 정해졌습니다.`);
+    return;
+  }
+  const th = e.target.closest?.('#ghead th[data-col]');
+  const col = e.dataTransfer.getData('application/x-col');
+  if (th && col && col !== th.dataset.col) {
+    e.preventDefault();
+    const o = S.order.filter(k => k !== col); o.splice(o.indexOf(th.dataset.col), 0, col); S.order = o; save(); renderHead(); renderBody();
+  }
+  document.querySelectorAll('.dragto').forEach(x => x.classList.remove('dragto'));
+});
+window.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+window.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) e.preventDefault(); });
+
+/* ================= demo (auto-play with captions) ================= */
+const DEMO = { on:false, i:0, paused:false, skip:false, snap:null, ended:false };
+const dq = s => typeof s === 'function' ? s() : (s ? document.querySelector(s) : null);
+function goView(v) { S.view = v; render(); }
+function hl(target) {
+  document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
+  if (typeof target === 'function') target = target();
+  const list = (Array.isArray(target) ? target : [target]).map(x => typeof x === 'string' ? document.querySelector(x) : x).filter(Boolean);
+  list.forEach(e => e.classList.add('demo-hl'));
+  if (list[0]) list[0].scrollIntoView({ block:'center', inline:'nearest', behavior:'smooth' });
+}
+function demoSelect(pred, k) {
+  const ids = S.tags.filter(pred).map(t => t.id);
+  G.sel = new Set(ids); G.anchor = ids[0] || null; G.active = ids[0] ? { id:ids[0], k:k || 'description' } : null;
+  renderBody(); renderSide();
+}
+function demoFilter(preset, quick = '') {
+  G.preset = preset; G.quick = quick; G.filters = {}; G.node = '';
+  if ($('gq')) $('gq').value = quick;
+  renderPresets(); renderHead(); renderLeft(); renderBody();
+}
+const tagBy = n => S.tags.find(t => t.name === n);
+const DEMO_STEPS = [
+  { stage:'시작', do: () => { const keep = { order:S.order, hidden:S.hidden }; S = fresh(); Object.assign(S, keep); LMAP = null; reindex(); recalc(); Object.assign(G, { node:'', quick:'', preset:'all', filters:{}, sel:new Set(), active:null, anchor:null }); goView('prep'); },
+    say:'TAG 메타정보 초기 설정을 시연합니다. 가상 1공장의 Historian 태그 111개에 표준 메타정보를 붙이는 과정을 처음부터 끝까지 진행합니다.', hl:'.brand' },
+  { stage:'1. 준비', say:'작업은 다섯 단계입니다. AI가 원본 자료를 양식으로 바꾸고, 시스템이 자료를 서로 이어 자동으로 지정하고, 사람은 남은 것만 검토해 확정합니다.', hl:'.flow' },
+  { stage:'1. 준비', say:'원본 자료는 네 가지입니다. Historian 태그 목록은 내보내기만 하고, 평면도·설비 도면·PLC 프로그램은 AI로 정해진 CSV 양식에 옮깁니다.', hl:'.srcgrid' },
+  { stage:'1. 준비', do: () => ACT.prompt({ dataset:{ v:'plc' } }),
+    say:'양식마다 AI 지시문을 줍니다. 열 순서와 코드 목록을 지키게 하고, 읽지 못한 값은 비우고, 추측한 값은 "추정"으로 표시하게 합니다.', hl:'#mText', post: () => closeModal() },
+  { stage:'2. 자료 올리기', do: () => goView('upload'), say:'2단계입니다. 양식 CSV를 칸에 끌어다 놓습니다. 시연에서는 일부러 오류와 충돌을 섞은 샘플 자료 4종을 넣습니다.', hl:'[data-act="sampleAll"]' },
+  { stage:'2. 자료 올리기', do: () => ACT.sampleAll(),
+    say: () => `올리자마자 검사합니다. 단위가 'degree'로 잘못 적힌 도면 행은 빠지고, 중복된 태그와 AI가 추정한 값은 경고로 남깁니다. 반영된 행: 태그 ${S.up.hist.rows.length}, 설비 ${S.up.layout.rows.length}, 계기 ${S.up.dwg.rows.length}, PLC 신호 ${S.up.plc.rows.length}.`, hl:'.upgrid' },
+  { stage:'3. 자동 지정', do: () => { runPipeline(); goView('auto'); },
+    say: () => `자동 지정 결과입니다. 태그 ${S.tags.length}개 중 ${S.tags.filter(t => !errCount(t)).length}개가 오류 없이 채워졌습니다. 출처 충돌 ${S.tags.filter(hasConflict).length}개, 필수 누락 ${S.tags.filter(hasMissing).length}개가 남았습니다.`, hl:'.cards' },
+  { stage:'3. 자동 지정', say: () => `PLC 신호로 ${S.sum.plc}개 태그의 역할·루프·짝 태그를, 도면 계기 목록으로 ${S.sum.dwg}개의 단위·범위·경보를, 평면도로 ${S.sum.layout}개의 사업장·구역·라인을 채웠습니다. 값마다 출처와 신뢰도가 붙습니다.`, hl:'.stages' },
+  { stage:'3. 자동 지정', say: () => `태그 이름에 사전에 없는 조각이 ${unknownTokens().length}종 있습니다. 다른 자료를 근거로 뜻을 제안합니다. 예를 들어 MR1이 든 태그는 PLC에서 모두 믹싱롤(MXROL)로 이어집니다.`, hl: () => $('uk_0')?.closest('table') },
+  { stage:'3. 자동 지정', do: () => { const before = S.tags.filter(t => t.unk.length).length; unknownTokens().filter(u => u.sug).forEach(u => addDict(u.tk, u.sug.kind, u.sug.v, false)); rerunPipeline('사전 학습'); DEMO.memo = before; },
+    say: () => `제안대로 사전에 넣고 다시 지정했습니다. 모르는 조각이 든 태그가 ${DEMO.memo}개에서 ${S.tags.filter(t => t.unk.length).length}개로 줄었습니다. 남은 것은 주소형 이름(AI_0417 등)이라 사람이 정합니다.`, hl: () => $('uk_0')?.closest('table') || '.stages' },
+  { stage:'4. 검토·수정', do: () => { goView('review'); demoFilter('all'); }, say:'4단계 검토·수정입니다. 왼쪽은 공정 계층, 가운데는 태그 표, 오른쪽은 상세와 일괄 변경입니다. 사람은 오류가 있는 태그만 보면 됩니다.', hl:'#presets' },
+  { stage:'4. 검토·수정', do: () => { demoFilter('cf'); demoSelect(t => t.name === 'CALND2_ROLL_03_RET_TEMP_PV', 'eng_high'); },
+    say:'"출처 충돌" 필터입니다. 카렌다2 3번 롤의 범위 상한이 도면은 200, Historian은 250으로 다릅니다. 도면 값을 채택합니다.', hl:'[data-act="pick"][data-k="eng_high"][data-i="-1"]', post: () => $('side').querySelector('[data-act="pick"][data-k="eng_high"][data-i="-1"]')?.click() },
+  { stage:'4. 검토·수정', do: () => {
+      const pickAlt = (n, k, src) => { const t = tagBy(n); const f = t?.f[k]; if (!f?.alt) return null; const a = src === f.src ? { v:f.v, src } : f.alt.find(x => x.src === src); return a ? [t.id, { [k]: { v:a.v, note:`출처 충돌 해결: ${srcL(src)} 값 채택` } }] : null; };
+      const list = [pickAlt('CHLR_POWER_PV', 'unit', 'dwg'), pickAlt('WRMRL2_ROLL_TEMP_SV', 'signal_role', 'name'), pickAlt('COOLR2_CW_TEMP_PV', 'lifecycle', 'stat')].filter(Boolean);
+      applyChanges(list, '충돌 해결 (시연)'); demoFilter('cf');
+    },
+    say:'나머지 충돌도 근거를 보고 정했습니다. 냉동기 전력 단위는 도면의 kW, 워밍롤2 설정값은 PLC 연결 오류로 보고 SV, 45일 동안 값이 없는 냉각수 온도는 "중지"입니다. 충돌이 모두 없어졌습니다.', hl:'#presets' },
+  { stage:'4. 검토·수정', do: () => { demoFilter('unas'); G.sel = new Set(); renderSide(); },
+    say:'"미배정" 태그 2개는 이름이 주소(AI_0417)라 설비를 알 수 없습니다. 설명에 적힌 대로 행을 왼쪽 설비에 끌어다 놓습니다.', hl: () => ['#gbody', '#lt [data-drop="CALND2"]', '#lt [data-drop="WINDR1"]'] },
+  { stage:'4. 검토·수정', do: () => { applyChanges([[tagBy('AI_0417').id, { equipment:'CALND2' }], [tagBy('AI_0418').id, { equipment:'WINDR1' }]], '끌어서 설비 배정 (시연)'); demoFilter('all', 'AI_04'); },
+    say:'카렌다2 구동부 진동은 CALND2, 와인더1 베어링 온도는 WINDR1에 놓았습니다. 사업장·구역·라인이 평면도 계층에서 함께 정해졌습니다.', hl: () => ['#gbody td.k-equipment', '#gbody td.k-line'].flatMap(s => [...document.querySelectorAll(s)]).slice(0, 1) },
+  { stage:'4. 검토·수정', do: () => demoFilter('miss'),
+    say: () => `"필수 누락" 필터: 측정 대상이 비어 있는 태그 ${S.tags.filter(hasMissing).length}개입니다. 다른 자료에 근거가 없어 사람이 정합니다. 셀을 두 번 눌러 코드 목록에서 고릅니다.`, hl:'#gbody',
+    post: () => applyChanges([['BNBRY_DOOR_STATE','POS'],['BOILR_GAS_TOT','VOL'],['AI_0417','VIB'],['AI_0418','TEMP']].map(([n, v]) => [tagBy(n).id, { measured_property:v }]), '측정 대상 입력 (시연)') },
+  { stage:'4. 검토·수정', do: () => { demoFilter('all', 'CALND1_ROLL'); demoSelect(t => /^CALND1_ROLL_\d+_RET_TEMP/.test(t.name)); const s = document.querySelector('[data-bk="criticality"]'); if (s) { s.value = 'A'; s.closest('tr').classList.add('chg'); } },
+    say: () => `여러 행을 한꺼번에 바꿉니다. Shift로 카렌다1 온도 제어 태그 ${G.sel.size}개를 고르고, 오른쪽 일괄 변경에서 중요도를 A(품질 직결)로 정해 적용합니다.`, hl:'[data-bk="criticality"]', post: () => ACT.batchApply() },
+  { stage:'4. 검토·수정', do: () => { TPL = { src:'CALND1', tgt:new Set(['CALND2']), onlyDone:false }; goView('tpl'); },
+    say: () => `같은 형식 설비는 한 대만 검토하고 템플릿으로 복제합니다. 카렌다1의 값을 카렌다2 태그 ${tplPlan().length}개에 적용합니다.`, hl:'[data-act="tplApply"]', post: () => ACT.tplApply() },
+  { stage:'5. 확정·내보내기', do: () => goView('export'),
+    say: () => `5단계입니다. 남은 오류가 ${S.tags.filter(t => errCount(t)).length}개입니다. 오류 없는 후보 ${S.tags.filter(t => t.review !== '확정' && !errCount(t)).length}개를 한꺼번에 확정합니다.`, hl:'[data-act="confirmReady"]', post: () => ACT.confirmReady() },
+  { stage:'5. 확정·내보내기', do: () => render(),
+    say: () => `태그 ${S.tags.filter(t => t.review === '확정').length}개를 확정했습니다. 표준 메타정보 CSV와 출처·신뢰도가 담긴 JSON으로 내보내 표준 관리 도구에 등록합니다. 변경 이력은 감사용으로 따로 받습니다.`, hl:'[data-act="exp"][data-v="csv"]' },
+];
+function subHtml(text, stage) {
+  const n = DEMO_STEPS.length, i = Math.min(DEMO.i + 1, n);
+  return `<div class="stg">${esc(stage || '')}</div><div class="txt">${esc(text)}</div>
+    <div class="bar"><span>${i} / ${n}</span><span class="pbar"><b style="width:${pct(i, n)}%"></b></span>
+      ${DEMO.ended ? `<button class="pri" data-act="demoKeep">결과 둘러보기</button><button data-act="demoRestore">시연 전 상태로</button>`
+        : `<button data-act="demoPause">${DEMO.paused ? '▶ 계속' : '❚❚ 일시정지'}</button><button data-act="demoNext">다음 ▶▶</button><button data-act="demoStop">■ 끝내기</button>`}</div>`;
+}
+function showSub(text, stage) { const el = $('sub'); el.innerHTML = subHtml(text, stage); el.classList.remove('hidden'); DEMO.text = text; DEMO.stage = stage; }
+function dwait(ms) {
+  return new Promise(res => {
+    let left = ms;
+    const tick = () => {
+      if (!DEMO.on || DEMO.skip) { DEMO.skip = false; return res(); }
+      if (!DEMO.paused) left -= 100;
+      if (left <= 0) return res();
+      setTimeout(tick, 100);
+    };
+    tick();
+  });
+}
+async function runDemo() {
+  if (DEMO.on) return;
+  try { DEMO.snap = JSON.stringify(S); } catch { DEMO.snap = null; }
+  Object.assign(DEMO, { on:true, paused:false, skip:false, ended:false, i:0 });
+  document.body.classList.add('demo'); closeModal();
+  for (DEMO.i = 0; DEMO.i < DEMO_STEPS.length && DEMO.on; DEMO.i++) {
+    const st = DEMO_STEPS[DEMO.i];
+    try { await st.do?.(); } catch (e) { console.error('demo step', DEMO.i, e); }
+    await new Promise(r => setTimeout(r, 120));
+    const text = typeof st.say === 'function' ? st.say() : st.say;
+    showSub(text, st.stage); hl(st.hl);
+    await dwait(Math.max(4200, text.length * 75));
+    if (st.post && DEMO.on) { try { st.post(); } catch (e) { console.error('demo post', DEMO.i, e); } await dwait(900); }
+  }
+  const stopped = DEMO.i < DEMO_STEPS.length;
+  DEMO.on = false; DEMO.ended = true; DEMO.i = Math.min(DEMO.i, DEMO_STEPS.length - 1);
+  hl(null);
+  showSub(stopped ? '시연을 멈췄습니다. 지금 화면을 그대로 둘러보거나, 시연 전 상태로 돌아갈 수 있습니다.' : '시연을 마쳤습니다. 결과를 직접 둘러보거나, 시연 전 상태로 돌아갈 수 있습니다. 직접 해 보려면 "처음부터 다시"를 누르고 1단계부터 진행하세요.', stopped ? '시연 중지' : '시연 끝');
+}
+function endDemoUi() { DEMO.ended = false; $('sub').classList.add('hidden'); document.body.classList.remove('demo'); hl(null); render(); }
+Object.assign(ACT, {
+  demo: () => { if (DEMO.on) { DEMO.on = false; return; } runDemo(); },
+  demoPause: () => { DEMO.paused = !DEMO.paused; showSub(DEMO.text, DEMO.stage); },
+  demoNext: () => { DEMO.skip = true; DEMO.paused = false; },
+  demoStop: () => { DEMO.on = false; },
+  demoKeep: () => { save(); endDemoUi(); },
+  demoRestore: () => {
+    if (DEMO.snap) { try { S = JSON.parse(DEMO.snap); } catch { S = fresh(); } }
+    LMAP = null; Object.assign(G, { node:'', quick:'', preset:'all', filters:{}, sel:new Set(), active:null, anchor:null });
+    reindex(); recalc(); save(); endDemoUi(); toast('시연 전 상태로 돌아왔습니다.');
+  },
+});
+
+/* ================= boot ================= */
+for (const e of S.ext) if (!S.order.includes(e.key)) S.order.push(e.key);
+document.querySelector('.brand').insertAdjacentHTML('afterbegin', `<span class="bi">${ic('table')}</span>`);
+$('btnDemo').innerHTML = `${ic('play')}시연`;
+reindex(); recalc(); render();
+</script>
+
+
+</body></html>

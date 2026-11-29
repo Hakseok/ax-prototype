@@ -1,0 +1,1757 @@
+<!doctype html><html><head><script data-ax-guard>
+(() => {
+  'use strict';
+  // ax-prototype D-86: original draft page, real server connection disabled.
+  const blocked = (u) => {
+    try {
+      const url = new URL(String(u && u.url ? u.url : u), location.href);
+      if (url.protocol === 'data:' || url.protocol === 'blob:') return false;
+      return url.origin !== location.origin || /^\/(hist|sys)\//.test(url.pathname);
+    } catch { return true; }
+  };
+  const fail = () => Promise.reject(new TypeError('ax-prototype: 원본 시안의 실제 서버 연결은 꺼져 있습니다'));
+  const f = window.fetch.bind(window);
+  window.fetch = (input, init) => (blocked(input) ? fail() : f(input, init));
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+    if (blocked(u)) throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다');
+    return open.call(this, m, u, ...rest);
+  };
+  window.WebSocket = function () { throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다'); };
+  if (navigator.sendBeacon) navigator.sendBeacon = () => false;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('dcsPoc.')) localStorage.removeItem(k); } catch { /* storage blocked */ }
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { if (this.id === 'connDlg') return; return show.call(this); };
+  const css = document.createElement('style');
+  css.textContent = '#connDlg,#btnConn,[data-act="conn"],[data-m="conn"]{display:none!important}';
+  document.documentElement.appendChild(css);
+})();
+</script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>제조 AX 통합 분석 · 카렌다 라인</title>
+<style>
+/* Manufacturing AX analytics draft: Historian + MES + QMS + EMS joined by lot / time / equipment.
+ * Standalone single file. Sample data is generated with a fixed seed; Historian values can be read live
+ * with the same connection code as the other PoC pages. */
+:root{ --bg:#f3f5f7; --panel:#fff; --line:#e1e5ea; --ink:#1d232a; --ink2:#5a6573; --muted:#97a1ad; --accent:#1f6feb; --accent-weak:#e8f0fe;
+  --crit:#d92d20; --warn:#b77900; --warnfill:#e9a100; --info:#0b7285; --ok:#8a949f;
+  --s1:#2f6fdb; --s2:#e8590c; --s3:#2b8a3e; --s4:#9c36b5; --s5:#64748b; --s6:#c2255c; --r:4px; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.5 "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif}
+body{display:grid;grid-template-rows:48px 1fr;grid-template-columns:212px 1fr;height:100%;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+header{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+header .ttl{font-size:15px;font-weight:700;white-space:nowrap} header .sub{color:var(--ink2);white-space:nowrap}
+.sp{flex:1}
+.pill{border:1px solid #efc77a;background:#fff8e6;color:#8a5600;border-radius:3px;padding:0 8px;font-size:12px;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden}
+.chip{font-size:11.5px;border:1px solid var(--line);border-radius:3px;padding:0 7px;color:var(--ink2);white-space:nowrap;background:#fff}
+.chip b{color:var(--ink)} .chip.live{border-color:#9fd3dc;background:#ecf8fa;color:var(--info)}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:8px 8px 16px;overflow:auto}
+nav .grp{font-size:11px;color:var(--muted);margin:14px 10px 4px}
+nav button{display:flex;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:var(--r);cursor:pointer;color:var(--ink2);font:inherit;gap:8px;align-items:center}
+nav button:hover{background:#f3f5f7} nav button.on{background:var(--accent-weak);color:var(--accent);font-weight:700}
+nav button i{font-style:normal;width:16px;text-align:center;opacity:.8}
+nav .foot{margin:18px 10px 0;font-size:11.5px;color:var(--muted);line-height:1.6}
+main{overflow:auto;padding:14px 18px 28px;min-width:0}
+.view{display:none} .view.on{display:block}
+.vh{display:flex;align-items:center;gap:12px;margin:0 0 12px;flex-wrap:wrap} .vh h2{margin:0;font-size:17px} .vh p{margin:0;color:var(--ink2)}
+.grid{display:grid;gap:12px;margin-bottom:12px}
+.g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g5{grid-template-columns:repeat(5,1fr)} .g6{grid-template-columns:repeat(6,1fr)}
+.pnl{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0;display:flex;flex-direction:column}
+.pnl>h3{margin:0;padding:9px 12px;font-size:13px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pnl>h3 small{font-weight:400;color:var(--muted)}
+.pb{padding:10px 12px}
+.kpi{padding:10px 12px} .kpi small{display:block;color:var(--ink2);font-size:12px} .kpi b{font-size:22px;display:block;line-height:1.3} .kpi .d{font-size:12px;color:var(--ink2)}
+.kpi .src{margin-left:4px}
+.ch{position:relative;height:220px;padding:4px 6px 0} .ch svg{display:block}
+.ax{font-size:11px;fill:#5a6573} .axm{font-size:10.5px;fill:#97a1ad}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--ink2);padding:6px 12px 0}
+.lg i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.lg i.box{height:10px;vertical-align:-1px;width:10px}
+table.t{width:100%;border-collapse:collapse}
+.t th,.t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.t th{font-size:12px;color:var(--ink2);font-weight:600;background:#f7f9fb;position:sticky;top:0;z-index:1;white-space:nowrap}
+.t td.n,.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t tr.click{cursor:pointer} .t tr.click:hover td{background:#f7f9fb} .t tr.sel td{background:var(--accent-weak)}
+.t td.nw{white-space:nowrap}
+.scroll{overflow:auto}
+.st{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;padding:0 6px;border-radius:3px;border:1px solid;white-space:nowrap;line-height:18px}
+.st.crit{color:var(--crit);border-color:#f2b8b5;background:#fef3f2} .st.warn{color:#8a5600;border-color:#efc77a;background:#fff8e6}
+.st.info{color:var(--info);border-color:#9fd3dc;background:#ecf8fa} .st.ok{color:var(--ink2);border-color:var(--line);background:#f7f9fb}
+.src{font-size:11px;padding:0 5px;border-radius:3px;background:#eef1f4;color:var(--ink2);white-space:nowrap;font-weight:400}
+.tag{font-size:11px;color:var(--muted);font-family:Consolas,monospace}
+.btn{border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:4px 12px;cursor:pointer;font:inherit;color:var(--ink);white-space:nowrap}
+.btn:hover{border-color:#c5ccd5} .btn.pri{background:var(--accent);color:#fff;border-color:var(--accent)} .btn:disabled{opacity:.5;cursor:default}
+.btn.sm{padding:1px 9px;font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#fff}
+.seg button{border:0;border-right:1px solid var(--line);background:#fff;padding:4px 11px;cursor:pointer;color:var(--ink2);font:inherit}
+.seg button:last-child{border-right:0} .seg button.on{background:var(--accent);color:#fff}
+select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:var(--r);background:#fff;color:var(--ink)}
+label.ck{display:inline-flex;gap:5px;align-items:center;cursor:pointer;color:var(--ink2)}
+.note{font-size:12px;color:var(--ink2);line-height:1.6} .muted{color:var(--muted)}
+.callout{border-left:3px solid var(--accent);background:#f6f9ff;padding:8px 12px;border-radius:0 var(--r) var(--r) 0;line-height:1.6}
+.bar{height:7px;border-radius:4px;background:#edf0f3;overflow:hidden;min-width:60px} .bar i{display:block;height:100%;background:var(--s1)}
+#tip{position:fixed;pointer-events:none;background:rgba(29,35,42,.95);color:#fff;border-radius:4px;padding:6px 9px;font-size:12px;white-space:pre;display:none;z-index:50;line-height:1.5;max-width:420px}
+.sys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:10px 12px}
+.sys>div{border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:#fbfcfd;min-width:0}
+.sys h4{margin:0 0 4px;font-size:12.5px;display:flex;gap:6px;align-items:center}
+.sys dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:12px} .sys dt{color:var(--ink2)} .sys dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.rec{border:1px solid var(--line);border-radius:var(--r);background:#fff;display:grid;grid-template-columns:1fr 250px;margin-bottom:10px}
+.rec .main{padding:12px 14px;min-width:0} .rec .side{padding:12px 14px;border-left:1px solid var(--line);background:#fbfcfd;display:flex;flex-direction:column;gap:8px}
+.rec h4{margin:4px 0 4px;font-size:14px} .rec .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rec .ev{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;margin:8px 0}
+.rec .ev div{background:#f7f9fb;border:1px solid var(--line);border-radius:3px;padding:5px 8px} .rec .ev small{display:block;color:var(--ink2);font-size:11px} .rec .ev b{font-size:13.5px}
+.rec .act{margin-top:6px} .rec .act b{font-size:12px;color:var(--ink2);display:block}
+.rec .big{font-size:20px;font-weight:700}
+.rec .btns{display:flex;gap:6px;flex-wrap:wrap}
+.flow{display:flex;gap:4px;align-items:center;font-size:11px;color:var(--muted);flex-wrap:wrap} .flow span.on{color:var(--accent);font-weight:700}
+.arch{display:grid;grid-template-columns:1fr 30px 1.1fr 30px 1.1fr 30px 1fr;align-items:stretch;padding:12px;gap:0}
+.arch .col{display:flex;flex-direction:column;gap:6px} .arch .box{border:1px solid var(--line);border-radius:var(--r);padding:7px 10px;background:#fbfcfd;font-size:12px;line-height:1.5}
+.arch .box b{display:block;font-size:12.5px} .arch .ar{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:18px}
+.trend{padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+.trend h4{margin:0 0 4px;font-size:13px} .trend p{margin:0;font-size:12px;color:var(--ink2);line-height:1.6}
+.pri1{color:var(--accent);font-weight:700} .pri2{color:var(--ink2);font-weight:700} .pri3{color:var(--muted);font-weight:700}
+.rng{position:relative;height:16px;min-width:180px}
+dialog{border:1px solid var(--line);border-radius:6px;padding:0;width:560px;max-width:94vw} dialog::backdrop{background:rgba(20,26,33,.35)}
+dialog .dh{padding:12px 16px;font-weight:700;border-bottom:1px solid var(--line)} dialog .db{padding:12px 16px} dialog .df{padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+dialog input,dialog textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:var(--r);padding:5px 8px} dialog textarea{height:70px;font-family:Consolas,monospace;font-size:11.5px}
+code.blk{display:block;background:#f3f5f7;border:1px solid var(--line);border-radius:var(--r);padding:6px 8px;font-size:11px;max-height:80px;overflow:auto;word-break:break-all}
+/* guided tasks */
+.goal{border:1px solid var(--line);border-radius:6px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-height:200px}
+.goal h3{margin:0;font-size:16px} .goal .v{font-size:19px;font-weight:700} .goal .steps{font-size:12px;color:var(--ink2);line-height:1.55}
+.howto{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:10px 12px} .howto div{border-left:3px solid var(--accent);padding:2px 10px} .howto b{display:block} .howto span{font-size:12px;color:var(--ink2)}
+.stepper{display:flex;gap:4px;margin-bottom:12px}
+.stepper button{flex:1;min-width:0;border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:6px 8px;text-align:left;cursor:pointer;font:inherit;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.stepper button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stepper button b{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#eef1f4;align-items:center;justify-content:center;font-size:11.5px;flex:none}
+.stepper button.done b{background:#5a6573;color:#fff} .stepper button.on{border-color:var(--accent);color:var(--accent);font-weight:700;background:var(--accent-weak)} .stepper button.on b{background:var(--accent);color:#fff}
+.stepper button:disabled{opacity:.45;cursor:default}
+.wz{display:grid;grid-template-columns:360px 1fr;gap:12px;align-items:start}
+.guide{position:sticky;top:0;max-height:calc(100vh - 160px);overflow:auto}
+.guide .gq{padding:12px;border-bottom:1px solid var(--line);background:#f6f9ff} .gq small{color:var(--accent);display:block;font-weight:700} .gq b{font-size:15px;line-height:1.45;display:block;margin-top:2px}
+.guide dl{margin:0;padding:4px 12px 10px} .guide dt{font-size:12px;font-weight:700;color:var(--ink2);margin-top:8px} .guide dd{margin:2px 0 0;line-height:1.6}
+.quiz{margin:0 12px 10px;border:1px solid #9fd3dc;background:#ecf8fa;border-radius:var(--r);padding:8px 10px} .quiz h4{margin:0 0 4px;font-size:12.5px;color:var(--info)}
+.opt{display:flex;gap:6px;align-items:flex-start;padding:3px 0;cursor:pointer} .opt input{margin-top:3px}
+.quiz .right{font-weight:700} .quiz .wrong{text-decoration:line-through;color:var(--muted)} .qfb{margin-top:6px;font-size:12px;line-height:1.6}
+.notes{padding:10px 12px;border-top:1px solid var(--line)} .notes h4{margin:0 0 6px;font-size:12.5px} .nt{margin-bottom:8px} .nt b{font-size:12px} .nt p{margin:2px 0 0;font-size:12px;color:var(--ink2);white-space:pre-line;line-height:1.55}
+.wfoot{display:flex;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);background:#fbfcfd;position:sticky;bottom:0}
+.werr{color:#8a5600} .wok{color:var(--ink2)}
+.dec{border:1px solid var(--accent);border-radius:var(--r);padding:10px 12px;margin-top:12px;background:#fbfdff} .dec>h4{margin:0 0 6px;font-size:13px;color:var(--accent)}
+.how{font-size:12px;color:var(--ink2);padding:4px 2px 8px;line-height:1.55} .how b{color:var(--ink);margin-right:4px}
+.cand{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:10px}
+.mini{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0} .mini div{background:#f7f9fb;border:1px solid var(--line);border-radius:3px;padding:4px 8px} .mini small{display:block;font-size:11px;color:var(--ink2)}
+.wcard{display:block;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;cursor:pointer} .wcard.on{border-color:var(--accent);background:#fbfdff}
+input.num{width:84px;font:inherit;padding:2px 6px;border:1px solid var(--line);border-radius:var(--r);text-align:right}
+input.txt{font:inherit;padding:3px 8px;border:1px solid var(--line);border-radius:var(--r);width:260px}
+.a3{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px}
+.a3 h1{font-size:20px;margin:2px 0 0} .a3 .meta{display:grid;grid-template-columns:auto auto;gap:0 10px;margin:0;font-size:12px} .a3 .meta dt{color:var(--ink2)} .a3 .meta dd{margin:0}
+.a3g{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;margin-top:14px} .a3 section{border-top:2px solid var(--ink);padding-top:6px;break-inside:avoid}
+.a3 section h3{margin:0 0 4px;font-size:13.5px} .a3 section p{margin:0;white-space:pre-line;line-height:1.6;font-size:12.5px}
+@media print{ body{display:block;height:auto;overflow:visible} header,nav,.noprint,#tip{display:none!important} main{overflow:visible;padding:0} .a3{border:0;padding:0} }
+/* narrow screens (phone): menu becomes a scrolling bar on top, every grid stacks */
+@media (max-width:820px){
+  body{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
+  header{grid-column:1;flex-wrap:wrap;padding:6px 12px;gap:6px} header .chips,#period{display:none}
+  nav{display:flex;gap:4px;overflow-x:auto;padding:6px 8px;border-right:0;border-bottom:1px solid var(--line)} nav .grp,nav .foot{display:none} nav button{width:auto;white-space:nowrap;flex:none}
+  main{padding:10px 12px 24px}
+  .g2,.g3,.g4,.g5,.g6,.wz,.sys,.howto,.a3g,.mini,.arch,.rec{grid-template-columns:1fr} .arch .ar{transform:rotate(90deg)}
+  .grid[style*="grid-template-columns"]{grid-template-columns:1fr!important} .guide{position:static;max-height:none}
+  .stepper{overflow-x:auto} .stepper button{flex:none} .rec .side{border-left:0;border-top:1px solid var(--line)}
+  .pnl,.pb{overflow-x:auto}
+}
+@media (max-width:1500px){ .wz{grid-template-columns:300px 1fr} .stepper button{padding:6px 5px;font-size:12px} }
+@media (max-width:1500px){ .g6{grid-template-columns:repeat(3,1fr)} .rec{grid-template-columns:1fr 210px} }
+</style>
+<header>
+  <span class="ttl">제조 AX 통합 분석</span><span class="sub">카렌다 라인</span>
+  <span class="pill">샘플 데이터 · 금액은 시연용 가상 단가</span>
+  <span class="chips" id="chips"></span>
+  <span class="sp"></span>
+  <span class="num muted" id="period"></span>
+  <button class="btn" id="btnConn">Historian 연결</button>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div id="tip"></div>
+
+<dialog id="connDlg">
+  <div class="dh">Historian 연결 설정</div>
+  <div class="db">
+    <p style="margin-top:0">로그인한 Historian 탭에서 F12 → Console에 아래 코드를 실행하면 연결 코드가 복사됩니다. 아래 칸에 붙여 넣으세요. 다른 PoC 페이지와 같은 코드입니다.</p>
+    <code class="blk" id="snippet"></code>
+    <button class="btn sm" id="btnCopySnippet" style="margin:6px 0 10px">코드 복사</button>
+    <div>서버 주소</div><input id="baseUrl">
+    <div style="margin-top:8px">연결 코드</div><textarea id="connCode" placeholder="여기에 붙여 넣기"></textarea>
+    <div class="note" style="margin-top:6px">토큰은 이 브라우저에만 저장되고 Historian 서버 외에는 보내지 않습니다. 연결하면 현재 운전 조건과 로트 이력 대조에 실측값을 씁니다. MES·QMS·EMS는 이 시안에서 샘플 데이터입니다.</div>
+  </div>
+  <div class="df">
+    <button class="btn" id="btnDisconnect">연결 해제</button>
+    <button class="btn" id="btnConnCancel">닫기</button>
+    <button class="btn pri" id="btnConnOk">연결</button>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+/* =========================================================================
+ * 1. Utilities
+ * ========================================================================= */
+const $ = id => document.getElementById(id);
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (v, d = 0) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sgn = (v, d = 1) => (v > 0 ? '+' : '') + fmt(v, d);
+function won(v) { const a = Math.abs(v); if (a >= 1e8) return fmt(v / 1e8, 2) + '억 원'; if (a >= 1e4) return fmt(v / 1e4, 0) + '만 원'; return fmt(v, 0) + '원'; }
+const sum = a => a.reduce((x, y) => x + y, 0);
+const mean = a => a.length ? sum(a) / a.length : NaN;
+const sdev = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+function quantile(a, q) { const s = [...a].sort((x, y) => x - y); if (!s.length) return NaN; const p = (s.length - 1) * q, i = Math.floor(p); return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i); }
+function pearson(x, y) { const mx = mean(x), my = mean(y); let a = 0, b = 0, c = 0; for (let i = 0; i < x.length; i++) { const dx = x[i] - mx, dy = y[i] - my; a += dx * dy; b += dx * dx; c += dy * dy; } return b && c ? a / Math.sqrt(b * c) : 0; }
+/* ordinary least squares with intercept; returns [b0, b1, ...] */
+function ols(X, y) {
+  const k = X[0].length + 1, A = Array.from({ length: k }, () => Array(k + 1).fill(0));
+  X.forEach((row, i) => { const r = [1, ...row]; for (let a = 0; a < k; a++) { for (let b = 0; b < k; b++) A[a][b] += r[a] * r[b]; A[a][k] += r[a] * y[i]; } });
+  for (let c = 0; c < k; c++) {
+    let p = c; for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < k; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; for (let j = c; j <= k; j++) A[r][j] -= f * A[c][j]; }
+  }
+  return A.map((row, i) => row[k] / row[i]);
+}
+const pad2 = n => String(n).padStart(2, '0');
+const md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const hm = t => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const mdhm = t => `${md(t)} ${hm(t)}`;
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const STATUS = { crit: { label: '긴급', shape: '▲' }, warn: { label: '주의', shape: '◆' }, info: { label: '참고', shape: '●' }, ok: { label: '정상', shape: '—' }, none: { label: '미수신', shape: '○' } };
+const badge = (st, text) => `<span class="st ${st === 'none' ? 'ok' : st}">${STATUS[st].shape} ${esc(text ?? STATUS[st].label)}</span>`;
+const srcTag = s => `<span class="src">${esc(s)}</span>`;
+
+/* =========================================================================
+ * 2. Plant model and sample data (fixed seed → same data every load)
+ *    Period: 30 days from 2026-10-29 06:00. One calender line, 4 products.
+ *    Hidden relationships the analytics must find on their own:
+ *      calender roll return temp off-centre → thickness defects (U-shape)
+ *      raw-material moisture (QMS incoming) high → bubble defects
+ *      cool-roll temp high → surface defects; lowered from day 21 (adopted change)
+ *      unplanned stops keep roll heaters on → idle energy; restarts → demand peaks
+ *      night shift longer mixing → more banbury energy; banbury kWh/batch creeping up (wear)
+ * ========================================================================= */
+const MIN = 60e3, DAYMS = 864e5, T0 = new Date(2026, 9, 29, 6, 0, 0).getTime(), DAYS = 30, NMIN = DAYS * 1440, T1 = T0 + NMIN * MIN;
+const ADOPT_D = 21, ADOPT = T0 + ADOPT_D * DAYMS;
+const PROD = {
+  A: { name: 'EPDM 시트 1.2t', thk: 1.2, w: 1.25, spd: 22 },
+  D: { name: 'EPDM 시트 1.6t', thk: 1.6, w: 1.25, spd: 20 },
+  B: { name: 'NBR 시트 2.0t', thk: 2.0, w: 1.25, spd: 18 },
+  C: { name: 'CR 시트 3.0t', thk: 3.0, w: 1.0, spd: 14 },
+};
+Object.values(PROD).forEach(p => { p.kgm = p.w * p.thk / 1000 * 1250; p.vmax = p.spd + 2; }); // kg per metre (density 1.25 t/m3); vmax = design speed for OEE performance
+const PKEYS = Object.keys(PROD), PCOLOR = { A: 'var(--s1)', D: 'var(--s3)', B: 'var(--s2)', C: 'var(--s4)' };
+const REASONS = ['규격 교체', '원료 대기', '설비 고장', '품질 조정', '계획 정비'];
+const PRICE = { L: 96, M: 142, P: 198 }, TOU_NAME = { L: '경부하', M: '중간부하', P: '최대부하' };  // KRW/kWh, demo values
+const DEMAND_PRICE = 8000, LOSS_PRICE = 1850, MARGIN = 420, BATCH_KG = 180;                         // demo values
+const touOf = t => { const h = new Date(t).getHours(); return (h >= 22 || h < 8) ? 'L' : (h === 11 || (h >= 13 && h < 18)) ? 'P' : 'M'; };
+const shiftOf = t => { const h = new Date(t).getHours(); return h >= 6 && h < 14 ? 'A' : h >= 14 && h < 22 ? 'B' : 'C'; };
+const SHIFT_NAME = { A: '주간 06~14', B: '오후 14~22', C: '야간 22~06' };
+
+const ST = new Int16Array(NMIN), SR = new Int8Array(NMIN).fill(-1), MICRO = new Uint8Array(NMIN), SURGE = new Uint8Array(NMIN);
+const LOTS = [], STOPS = [], RAINY = new Set();
+const E = { bb: new Float32Array(NMIN), heat: new Float32Array(NMIN), chill: new Float32Array(NMIN), drive: new Float32Array(NMIN), base: new Float32Array(NMIN) };
+const COMP = [['bb', '반바리 모터'], ['heat', '롤 가열'], ['chill', '냉각(칠러)'], ['drive', '롤·와인더 구동'], ['base', '공용(압축공기 등)']];
+const COMP_COLOR = { bb: 'var(--s1)', heat: 'var(--s2)', chill: 'var(--s5)', drive: 'var(--s3)', base: '#c3cad3' };
+const PW = new Float32Array(NMIN), TOU = new Array(NMIN);
+
+function generate() {
+  const R = mulberry32(20261128);
+  const g = () => { let u = 0; while (!u) u = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * R()); };
+  const Nn = (m, s) => m + s * g();
+  const poisson = l => { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= R(); } while (p > L); return k - 1; };
+  for (let d = 0; d < DAYS; d++) if (R() < 0.2) RAINY.add(d);
+  const order = ['A', 'D', 'B', 'C'];
+  let pi = 0, prod = 'A', left = 4, m = 0, lastWeek = -1; const dayCount = {};
+  const addStop = (reason, dur) => {
+    dur = Math.max(1, Math.min(NMIN - m, Math.round(dur)));
+    const planned = reason === '계획 정비', s = { reason, m0: m, m1: m + dur, planned };
+    STOPS.push(s); for (let k = s.m0; k < s.m1; k++) { ST[k] = planned ? -1 : 0; SR[k] = REASONS.indexOf(reason); }
+    m = s.m1;
+  };
+  while (m < NMIN) {
+    if (NMIN - m < 150) { addStop('원료 대기', NMIN - m); break; }
+    const t = T0 + m * MIN, dt = new Date(t), di = Math.floor(m / 1440), wk = Math.floor(di / 7);
+    if (dt.getDay() === 0 && dt.getHours() >= 6 && dt.getHours() < 14 && wk !== lastWeek) { lastWeek = wk; addStop('계획 정비', 240); continue; }
+    if (left <= 0) { pi = (pi + 1) % 4; prod = order[pi]; left = 3 + Math.floor(R() * 4); addStop('규격 교체', Nn(34, 6)); continue; }
+    if (R() < 0.09) { addStop('원료 대기', 10 + R() * 35); continue; }
+    if (R() < 0.04) { addStop('설비 고장', 25 + R() * 85); continue; }
+    const P = PROD[prod], sh = shiftOf(t), day = m / 1440;
+    const dur = Math.min(NMIN - m, Math.round(150 + R() * 120));
+    const drift = R() < 0.15;
+    const crRet = Nn(92, 1.5) + (drift ? (R() < 0.5 ? -1 : 1) * (3.5 + R() * 4.5) : 0);
+    const coolT = t < ADOPT ? Nn(33.0 + day * 0.09, 1.6) : Nn(30.9, 0.9);
+    const moisture = Math.max(0.18, Nn(0.44, 0.09) + (RAINY.has(di) ? 0.2 + R() * 0.08 : 0));
+    const bbT = Nn(118 + (prod === 'C' ? 2.5 : 0), 2.4) + (sh === 'C' ? -1.2 : 0);
+    const mixTime = Nn(268, 9) + (sh === 'C' ? 15 : 0);
+    const mxF = Nn(85, 1.4), wmF = Nn(78, 1.5);
+    const spd = P.spd + Nn(0, 1.0), sp = spd - P.spd;
+    const thk = Math.max(12, 18 + 2.2 * Math.max(0, Math.abs(crRet - 92) - 1.5) ** 1.4 + 3.2 * Math.max(0, sp - 0.6) + Nn(0, 1.4));
+    const ln = () => Math.exp(Nn(0, 0.15));
+    const pThk = (0.45 + 0.085 * Math.max(0, thk - 20) ** 1.3) * ln();
+    const pBub = (0.22 + 4.2 * Math.max(0, moisture - 0.55) + 0.1 * Math.max(0, 116 - bbT)) * ln();
+    const pSurf = (0.18 + 0.5 * Math.max(0, coolT - 32.5) ** 1.2) * ln();
+    const pWid = 0.12 + 0.12 * R();
+    const k = poisson(0.9 + 1.5 * Math.max(0, sp - 0.4) + (prod === 'A' ? 0.7 : 0));
+    for (let j = 0; j < k; j++) { const s = m + 10 + Math.floor(R() * (dur - 20)), L = 1 + Math.floor(R() * 4); for (let q = s; q < s + L && q < m + dur; q++) MICRO[q] = 1; }
+    let microMin = 0, micro = 0;
+    for (let q = m; q < m + dur; q++) { ST[q] = LOTS.length + 1; if (MICRO[q]) { microMin++; if (!MICRO[q - 1]) micro++; } }
+    const runMin = dur - microMin, kg = spd * runMin * P.kgm;
+    const kwhBatch = 30 + 0.45 * (bbT - 118) + 0.05 * (mixTime - 268) + Math.max(0, day - 10) * 0.11 + Nn(0, 0.5);
+    const dkey = md(T0 + di * DAYMS); dayCount[dkey] = (dayCount[dkey] || 0) + 1;
+    const dd = new Date(T0 + di * DAYMS), ymd = `${String(dd.getFullYear()).slice(2)}${pad2(dd.getMonth() + 1)}${pad2(dd.getDate())}`;
+    const defect = pThk + pBub + pSurf + pWid;
+    LOTS.push({ i: LOTS.length, id: `CL${ymd}-${pad2(dayCount[dkey])}`, wo: `WO-${ymd}-${prod}${pad2(dayCount[dkey])}`, prod, m0: m, m1: m + dur, t0: t, t1: t + dur * MIN, day: di, shift: sh,
+      drift, crRet, coolT, moisture, bbT, mixTime, mxF, wmF, spd, speedDev: sp, thk, pThk, pBub, pSurf, pWid, defect,
+      micro, microMin, runMin, dur, kg, defKg: kg * defect / 100, batches: kg / BATCH_KG, kwhBatch, rainy: RAINY.has(di) });
+    m += dur; left--;
+    if (defect > 3.4 && R() < 0.8) addStop('품질 조정', 15 + R() * 20);
+  }
+  // per-minute power by component (EMS)
+  let stopLen = 0, surge = 0;
+  for (let k = 0; k < NMIN; k++) {
+    const s = ST[k], ripple = 3 * Math.sin(k / 37);
+    TOU[k] = touOf(T0 + k * MIN);
+    if (s > 0) {
+      if (stopLen > 0) { surge = stopLen >= 30 ? 15 : 0; stopLen = 0; }
+      const l = LOTS[s - 1], P = PROD[l.prod];
+      const heat = 150 + 1.2 * (l.crRet - 92) + (l.prod === 'C' ? 15 : 0), chill = Math.max(40, 70 + 4.5 * (33 - l.coolT));
+      if (MICRO[k]) { E.bb[k] = 30; E.heat[k] = heat; E.chill[k] = chill * 0.7; E.drive[k] = 8; }
+      else { E.bb[k] = l.spd * P.kgm / BATCH_KG * 60 * l.kwhBatch; E.heat[k] = heat; E.chill[k] = chill; E.drive[k] = 85 * l.spd / 20; }
+      if (surge > 0) { E.bb[k] += 150; E.heat[k] += 110; SURGE[k] = 1; surge--; }
+      E.base[k] = 38 + ripple;
+    } else if (s === -1) { E.heat[k] = 20; E.chill[k] = 10; E.base[k] = 24 + ripple; stopLen++; }
+    else { E.heat[k] = 148; E.chill[k] = 34; E.base[k] = 36 + ripple; stopLen++; }
+    PW[k] = E.bb[k] + E.heat[k] + E.chill[k] + E.drive[k] + E.base[k];
+  }
+  // lot energy (EMS joined by time window)
+  LOTS.forEach(l => {
+    const c = { bb: 0, heat: 0, chill: 0, drive: 0, base: 0 }; let cost = 0;
+    for (let k = l.m0; k < l.m1; k++) { for (const key in c) c[key] += E[key][k] / 60; cost += PW[k] / 60 * PRICE[TOU[k]]; }
+    l.kwhC = c; l.kwh = sum(Object.values(c)); l.cost = cost; l.sec = l.kwh / (l.kg / 1000); l.chillPerH = c.chill / (l.dur / 60);
+  });
+}
+generate();
+
+/* =========================================================================
+ * 3. Aggregation (one place; every screen reads these)
+ * ========================================================================= */
+const Q15 = new Float32Array(NMIN / 15), Q15S = new Uint8Array(NMIN / 15);
+for (let b = 0; b < Q15.length; b++) { let s = 0, sg = 0; for (let k = b * 15; k < b * 15 + 15; k++) { s += PW[k]; sg |= SURGE[k]; } Q15[b] = s / 15; Q15S[b] = sg; }
+const DAY = Array.from({ length: DAYS }, (_, d) => ({ d, t: T0 + d * DAYMS, kwh: 0, cost: 0, tou: { L: 0, M: 0, P: 0 }, touCost: { L: 0, M: 0, P: 0 }, comp: { bb: 0, heat: 0, chill: 0, drive: 0, base: 0 },
+  idleKwh: 0, idleCost: 0, peak: 0, peakAt: 0, kg: 0, defKg: 0, run: 0, ideal: 0, actual: 0, planned: 1440, micro: 0, stopMin: 0, stopBy: {} }));
+for (let k = 0; k < NMIN; k++) {
+  const D = DAY[Math.floor(k / 1440)], kwh = PW[k] / 60, s = ST[k];
+  D.kwh += kwh; D.cost += kwh * PRICE[TOU[k]]; D.tou[TOU[k]] += kwh; D.touCost[TOU[k]] += kwh * PRICE[TOU[k]];
+  for (const c of COMP) D.comp[c[0]] += E[c[0]][k] / 60;
+  if (s <= 0) { D.idleKwh += kwh; D.idleCost += kwh * PRICE[TOU[k]]; }
+  if (s === -1) D.planned--;
+  else if (s === 0) { D.stopMin++; const r = REASONS[SR[k]]; D.stopBy[r] = (D.stopBy[r] || 0) + 1; }
+  else if (MICRO[k]) D.micro++;
+  else { const l = LOTS[s - 1], P = PROD[l.prod], kg = l.spd * P.kgm; D.run++; D.ideal += P.vmax; D.actual += l.spd; D.kg += kg; D.defKg += kg * l.defect / 100; }
+}
+for (let b = 0; b < Q15.length; b++) { const D = DAY[Math.floor(b / 96)]; if (Q15[b] > D.peak) { D.peak = Q15[b]; D.peakAt = T0 + b * 15 * MIN; } }
+function agg(d0, d1) {
+  const a = { kwh: 0, cost: 0, kg: 0, defKg: 0, run: 0, ideal: 0, actual: 0, planned: 0, idleCost: 0, idleKwh: 0, peak: 0, micro: 0, stopMin: 0 };
+  for (let d = d0; d <= d1; d++) { const D = DAY[d]; for (const k in a) a[k] = k === 'peak' ? Math.max(a.peak, D.peak) : a[k] + D[k]; }
+  a.avail = a.run / a.planned; a.perf = a.actual / a.ideal; a.qual = 1 - a.defKg / a.kg; a.oee = a.avail * a.perf * a.qual;
+  a.defRate = a.defKg / a.kg * 100; a.sec = a.kwh / (a.kg / 1000); a.costT = a.cost / (a.kg / 1000); a.loss = a.defKg * LOSS_PRICE;
+  return a;
+}
+DAY.forEach(D => Object.assign(D, (({ avail, perf, qual, oee, defRate, sec }) => ({ avail, perf, qual, oee, defRate, sec }))(agg(D.d, D.d))));
+const ALL = agg(0, DAYS - 1), AVG_PRICE = ALL.cost / ALL.kwh;
+
+/* =========================================================================
+ * 4. Analytics: factor ranking, golden-lot conditions
+ * ========================================================================= */
+const FEATS = [
+  { id: 'crRet', label: '카렌다 #2 롤 리턴 온도', unit: '℃', src: 'Historian', tag: 'CALND_ROLL_02_RET_TEMP_PV', d: 1, ctrl: true },
+  { id: 'coolT', label: '냉각롤 온도', unit: '℃', src: 'Historian', tag: 'CALND_COOL_ROLL_TEMP_PV', d: 1, ctrl: true },
+  { id: 'speedDev', label: '라인 속도(제품 기준 대비)', unit: 'm/min', src: 'Historian', tag: 'CALND_MAIN_SPD_PV', d: 1, ctrl: true },
+  { id: 'bbT', label: '반바리 내부 온도', unit: '℃', src: 'Historian', tag: 'BNBRY_MX_TEMP_PV', d: 1, ctrl: true },
+  { id: 'mixTime', label: '반바리 혼련 시간', unit: '초', src: 'Historian', tag: 'BNBRY_RUN_TIME_MIN/SEC_PV', d: 0, ctrl: true },
+  { id: 'mxF', label: '믹싱롤 전단 온도', unit: '℃', src: 'Historian', tag: 'CALND_MX_ROLL_1_TEMP_PV', d: 1, ctrl: true },
+  { id: 'wmF', label: '워밍롤 전단 온도', unit: '℃', src: 'Historian', tag: 'CALND_WM_ROLL_1_TEMP_PV', d: 1, ctrl: true },
+  { id: 'moisture', label: '원료 수분', unit: '%', src: 'QMS', tag: '수입검사 결과', d: 2, ctrl: false },
+  { id: 'micro', label: '짧은 정지 횟수', unit: '회', src: 'Historian', tag: '속도 0 구간 자동 검출', d: 0, ctrl: false },
+  { id: 'shift', label: '작업 조', unit: '', src: 'MES', tag: '작업 실적', cat: true },
+];
+const FM = Object.fromEntries(FEATS.map(f => [f.id, f]));
+const TARGETS = {
+  defect: { label: '불량률', unit: '%', d: 2, src: 'QMS' }, pThk: { label: '두께 불량', unit: '%', d: 2, src: 'QMS' }, pBub: { label: '기포 불량', unit: '%', d: 2, src: 'QMS' },
+  pSurf: { label: '표면 흠', unit: '%', d: 2, src: 'QMS' }, thk: { label: '두께 편차(σ)', unit: 'μm', d: 1, src: 'QMS' }, sec: { label: '에너지 원단위', unit: 'kWh/t', d: 0, src: 'EMS' },
+};
+function bins(lots, f) {
+  const xs = lots.map(l => l[f.id]);
+  let idx, keys;
+  if (f.cat) { keys = [...new Set(xs)].sort(); idx = xs.map(v => keys.indexOf(v)); }
+  else { const edges = [...new Set([0.2, 0.4, 0.6, 0.8].map(q => +quantile(xs, q).toFixed(6)))]; idx = xs.map(v => { let i = 0; while (i < edges.length && v > edges[i]) i++; return i; }); keys = edges.concat([Infinity]).map((_, i) => i); }
+  const out = keys.map((k, i) => { const L = lots.filter((_, j) => idx[j] === i); return { key: k, lots: L }; }).filter(b => b.lots.length);
+  out.forEach(b => { const v = b.lots.map(l => l[f.id]); b.lo = f.cat ? null : Math.min(...v); b.hi = f.cat ? null : Math.max(...v); b.label = f.cat ? SHIFT_NAME[b.key] : `${fmt(b.lo, f.d)}~${fmt(b.hi, f.d)}`; b.n = b.lots.length; });
+  return out;
+}
+function factorRank(lots, tk) {
+  const y = lots.map(l => l[tk]), my = mean(y), sst = sum(y.map(v => (v - my) ** 2)) || 1;
+  return FEATS.map(f => {
+    const B = bins(lots, f); B.forEach(b => { b.mean = mean(b.lots.map(l => l[tk])); });
+    const ssb = sum(B.map(b => b.n * (b.mean - my) ** 2)), eta = ssb / sst;
+    const r = f.cat ? null : pearson(lots.map(l => l[f.id]), y);
+    const worst = B.reduce((a, b) => b.mean > a.mean ? b : a, B[0]), best = B.reduce((a, b) => b.mean < a.mean ? b : a, B[0]);
+    const ushape = !f.cat && B.length >= 4 && B[0].mean > my && B[B.length - 1].mean > my && Math.min(...B.slice(1, -1).map(b => b.mean)) < my;
+    return { f, r, eta, B, worst, best, ushape, my };
+  }).sort((a, b) => b.eta - a.eta);
+}
+const strength = e => e >= 0.25 ? ['강함', 'crit'] : e >= 0.1 ? ['보통', 'warn'] : e >= 0.04 ? ['약함', 'info'] : ['거의 없음', 'ok'];
+/* Golden lots are pooled over products (conditions are product-independent; speed is taken relative to the
+ * product's standard speed, energy relative to the product's median), so each range rests on enough lots. */
+const KEYF = ['crRet', 'coolT', 'speedDev'];
+const SECMED = Object.fromEntries(PKEYS.map(k => [k, quantile(LOTS.filter(l => l.prod === k).map(l => l.sec), 0.5)]));
+const GDQ = quantile(LOTS.map(l => l.defect), 0.4);
+const GOLDEN = LOTS.filter(l => l.defect <= GDQ && l.sec <= SECMED[l.prod]);
+function goldenOf(pk) {
+  const L = LOTS.filter(l => pk === 'all' || l.prod === pk), G = GOLDEN.filter(l => pk === 'all' || l.prod === pk);
+  const recent = L.filter(l => l.day >= DAYS - 7);
+  const rows = FEATS.filter(f => !f.cat && f.id !== 'micro').map(f => {
+    const all = L.map(l => l[f.id]), gv = GOLDEN.map(l => l[f.id]), rv = recent.map(l => l[f.id]);
+    const r = { f, min: Math.min(...all), max: Math.max(...all), a10: quantile(all, .1), a90: quantile(all, .9), g10: quantile(gv, .1), g90: quantile(gv, .9), gmed: quantile(gv, .5), rec: rv.length ? mean(rv) : null, recN: rv.length };
+    r.st = r.rec == null ? 'none' : (r.rec < r.g10 || r.rec > r.g90) ? 'warn' : 'ok';
+    return r;
+  });
+  const RM = Object.fromEntries(rows.map(r => [r.f.id, r]));
+  const inR = l => KEYF.every(k => l[k] >= RM[k].g10 && l[k] <= RM[k].g90);
+  const IN = L.filter(inR), OUT = L.filter(l => !inR(l));
+  return { pk, L, G, rows, RM, IN, OUT, inR, recent };
+}
+const GOLD = Object.fromEntries(['all', ...PKEYS].map(k => [k, goldenOf(k)]));
+
+/* =========================================================================
+ * 5. Recommendation engine (rule + statistics; deterministic, "가상 엔진")
+ *    Every number shown on a card is computed here from the joined data.
+ * ========================================================================= */
+const ENGINE = '분석 엔진 v0.1 (규칙·통계, 가상 엔진)';
+function buildRecs() {
+  const out = [], monthKg = sum(LOTS.map(l => l.kg));
+  const conf = (n, e) => n >= 30 && e >= 0.2 ? '높음' : n >= 12 && e >= 0.08 ? '보통' : '낮음';
+  /* R1: calender roll return temperature band */
+  {
+    const g = [GOLD.all.RM.crRet], c = mean(g.map(r => r.gmed)), half = Math.round(mean(g.map(r => (r.g90 - r.g10) / 2)) * 2) / 2;
+    const inn = LOTS.filter(l => Math.abs(l.crRet - c) <= half + 1), out1 = LOTS.filter(l => Math.abs(l.crRet - c) > half + 1);
+    const base = mean(inn.map(l => l.pThk)), exKg = sum(out1.map(l => Math.max(0, l.pThk - base) / 100 * l.kg));
+    const fr = factorRank(LOTS, 'pThk').find(x => x.f.id === 'crRet');
+    out.push({ id: 'R1', cat: '품질', src: ['Historian', 'QMS'], title: `카렌다 #2 롤 리턴 온도 관리 폭을 ${fmt(c, 1)}±${fmt(half + 1, 1)}℃로 좁히고 이탈 경보 추가`,
+      finding: `리턴 온도가 ${fmt(c - half - 1, 1)}~${fmt(c + half + 1, 1)}℃를 벗어난 로트(${out1.length}개, 전체의 ${fmt(out1.length / LOTS.length * 100, 0)}%)는 두께 불량이 ${fmt(mean(out1.map(l => l.pThk)), 2)}%로, 범위 안 로트 ${fmt(base, 2)}%의 ${fmt(mean(out1.map(l => l.pThk)) / base, 1)}배입니다. 양쪽으로 벗어날 때 모두 나빠지는 U자 관계입니다.`,
+      ev: [['영향도(η²) · 두께 불량', fmt(fr.eta, 2)], ['이탈 로트', `${out1.length} / ${LOTS.length}`], ['이탈 로트 두께 편차', `${fmt(mean(out1.map(l => l.thk)), 1)} μm`], ['초과 불량량(30일)', `${fmt(exKg / 1000, 1)} t`]],
+      action: '롤 리턴 온도에는 Historian 설정값 태그가 없습니다. 기준 범위를 등록하고 ±' + fmt(half + 1, 1) + '℃ 이탈 5분 지속 시 주의 경보를 냅니다. 이탈이 잦은 로트의 온조기(오일 히터) 제어 상태를 점검합니다.',
+      benefit: exKg * LOSS_PRICE * 0.7, bnote: `초과 불량량 × 불량 손실 단가 ${fmt(LOSS_PRICE)}원/kg × 회수 가능 70%(가정)`, conf: conf(out1.length, fr.eta), link: { v: 'factor', target: 'pThk', feat: 'crRet' } });
+  }
+  /* R2: raw-material moisture limit (QMS incoming inspection) */
+  {
+    const fr = factorRank(LOTS, 'pBub').find(x => x.f.id === 'moisture'), th = Math.round(fr.worst.lo * 20) / 20;
+    const hi = LOTS.filter(l => l.moisture > th), lo = LOTS.filter(l => l.moisture <= th), base = mean(lo.map(l => l.pBub));
+    const exKg = sum(hi.map(l => Math.max(0, l.pBub - base) / 100 * l.kg)), rd = new Set(hi.map(l => l.day)), rainyShare = [...rd].filter(d => RAINY.has(d)).length / Math.max(1, rd.size);
+    out.push({ id: 'R2', cat: '품질', src: ['QMS', 'MES'], title: `원료 수분 수입검사 상한 ${fmt(th, 2)}% 추가, 초과 원료는 예비 건조 후 투입`,
+      finding: `수분 ${fmt(th, 2)}% 초과 원료로 만든 로트(${hi.length}개)의 기포 불량은 ${fmt(mean(hi.map(l => l.pBub)), 2)}%로 나머지 ${fmt(base, 2)}%의 ${fmt(mean(hi.map(l => l.pBub)) / base, 1)}배입니다. 해당 로트가 나온 날의 ${fmt(rainyShare * 100, 0)}%는 습도가 높은 날이었습니다.`,
+      ev: [['영향도(η²) · 기포 불량', fmt(fr.eta, 2)], ['초과 로트', `${hi.length}개`], ['초과 불량량(30일)', `${fmt(exKg / 1000, 1)} t`], ['현재 수입검사 기준', '수분 항목 없음(가정)']],
+      action: 'QMS 수입검사 항목에 원료 수분 상한을 추가하고, 초과 로트는 MES 작업지시 투입 전에 예비 건조 공정을 거치게 합니다. 습도 예보가 높은 날은 건조 원료를 먼저 씁니다.',
+      benefit: exKg * LOSS_PRICE * 0.6, bnote: `초과 불량량 × ${fmt(LOSS_PRICE)}원/kg × 회수 가능 60%(가정, 건조 비용 미반영)`, conf: conf(hi.length, fr.eta), link: { v: 'factor', target: 'pBub', feat: 'moisture' } });
+  }
+  /* R3: cool-roll setpoint (already adopted on day 21) — measurement & verification */
+  {
+    const before = LOTS.filter(l => l.t0 >= ADOPT - 14 * DAYMS && l.t0 < ADOPT), after = LOTS.filter(l => l.t0 >= ADOPT);
+    const sb = mean(before.map(l => l.pSurf)), sa = mean(after.map(l => l.pSurf)), cb = mean(before.map(l => l.chillPerH)), ca = mean(after.map(l => l.chillPerH));
+    const runH = sum(LOTS.map(l => l.dur)) / 60, gain = (sb - sa) / 100 * monthKg * LOSS_PRICE, extra = (ca - cb) * runH * AVG_PRICE;
+    const mix = p => PKEYS.map(k => `${k} ${fmt(p.filter(l => l.prod === k).length / p.length * 100, 0)}%`).join(' · ');
+    out.push({ id: 'R3', cat: '품질', src: ['Historian', 'QMS', 'EMS'], title: '냉각롤 온도를 31℃ 이하로 운전 (11/19 적용, 효과 확인 중)',
+      finding: `적용 전 14일 표면 흠 ${fmt(sb, 2)}% → 적용 후 ${fmt(sa, 2)}%로 줄었습니다. 칠러 전력은 운전 시간당 ${fmt(cb, 1)} → ${fmt(ca, 1)} kWh로 늘었지만 불량 감소 효과가 더 큽니다.`,
+      ev: [['냉각롤 평균 온도', `${fmt(mean(before.map(l => l.coolT)), 1)} → ${fmt(mean(after.map(l => l.coolT)), 1)} ℃`], ['표면 흠', `${fmt(sb, 2)} → ${fmt(sa, 2)} %`], ['칠러 전력 증가(월)', won(extra)], ['비교 로트 수', `전 ${before.length} · 후 ${after.length}`]],
+      action: `적용 전후 단순 비교입니다. 제품 구성이 달라 효과가 섞였을 수 있습니다(전 ${mix(before)} / 후 ${mix(after)}). 4주 더 유지한 뒤 제품별로 다시 확인합니다.`,
+      benefit: gain - extra, bnote: `표면 흠 감소 × 월 생산량 × ${fmt(LOSS_PRICE)}원/kg − 칠러 전력 증가분`, conf: '보통', link: { v: 'factor', target: 'pSurf', feat: 'coolT' }, mv: { sb, sa, cb, ca }, preset: '효과 확인' });
+  }
+  /* R4: idle roll heating during unplanned stops >= 30 min */
+  {
+    let kwh = 0, cost = 0, n = 0, mins = 0;
+    STOPS.filter(s => !s.planned && s.m1 - s.m0 >= 30).forEach(s => { n++; mins += s.m1 - s.m0; for (let k = s.m0; k < s.m1; k++) { kwh += E.heat[k] / 60; cost += E.heat[k] / 60 * PRICE[TOU[k]]; } });
+    out.push({ id: 'R4', cat: '에너지', src: ['EMS', 'MES', 'Historian'], title: '30분 이상 정지가 예상되면 롤 가열을 대기 모드(설정의 60%)로 낮춤',
+      finding: `30일 동안 30분 이상 비계획 정지가 ${n}회(${fmt(mins / 60, 1)}시간) 있었고, 그동안 롤 가열이 ${fmt(kwh, 0)} kWh(${won(cost)})를 썼습니다. 라인 속도가 0인데도 가열 전력은 운전 때와 거의 같습니다.`,
+      ev: [['정지 중 롤 가열 전력', `${fmt(kwh / mins * 60, 0)} kW`], ['운전 중 롤 가열 전력', `${fmt(mean(LOTS.map(l => l.kwhC.heat / (l.dur / 60))), 0)} kW`], ['대상 정지', `${n}회 · ${fmt(mins / 60, 1)} h`], ['주요 사유', '규격 교체 · 설비 고장']],
+      action: 'MES에 규격 교체·설비 고장이 등록되면 예상 정지 시간을 받아, 30분 이상이면 가열 설정을 낮추라는 알림을 냅니다. 재가동 전 승온 시간을 고려해 복귀 20분 전 원래 설정으로 돌립니다.',
+      benefit: cost * 0.4, bnote: '정지 중 롤 가열 비용 × 절감률 40%(가정, 재승온 추가 전력 미반영)', conf: '보통', link: { v: 'energy' } });
+  }
+  /* R5: demand peaks right after restarts */
+  {
+    let maxAll = 0, maxNo = 0; const top = [];
+    for (let b = 0; b < Q15.length; b++) { maxAll = Math.max(maxAll, Q15[b]); if (!Q15S[b]) maxNo = Math.max(maxNo, Q15[b]); top.push(b); }
+    top.sort((a, b) => Q15[b] - Q15[a]); const t10 = top.slice(0, 10), nS = t10.filter(b => Q15S[b]).length, dk = maxAll - maxNo;
+    out.push({ id: 'R5', cat: '에너지', src: ['EMS', 'MES'], title: '재가동 순서를 나눠 최대수요 전력 낮추기 (롤 승온 먼저, 반바리 15분 뒤)',
+      finding: `30일 최대수요 상위 10개 구간(15분) 중 ${nS}개가 30분 이상 정지 후 재가동 직후였습니다. 롤 재승온과 반바리 기동이 겹치기 때문입니다. 재가동 구간을 빼면 최대수요는 ${fmt(maxAll, 0)} → ${fmt(maxNo, 0)} kW입니다.`,
+      ev: [['최대수요(15분)', `${fmt(maxAll, 0)} kW`], ['재가동 구간 제외 시', `${fmt(maxNo, 0)} kW`], ['낮출 수 있는 폭', `${fmt(dk, 0)} kW`], ['상위 10개 중 재가동', `${nS}개`]],
+      action: 'MES 재가동 등록 시 순서 안내를 냅니다: 롤 가열 승온 → 15분 뒤 반바리 기동. 최대부하 시간대(11시, 13~18시)에는 규격 교체 시작을 피하도록 생산 계획에 표시합니다.',
+      benefit: dk * DEMAND_PRICE, bnote: `낮출 수 있는 최대수요 × 기본요금 ${fmt(DEMAND_PRICE)}원/kW·월(가상)`, conf: nS >= 5 ? '높음' : '보통', link: { v: 'energy' } });
+  }
+  /* R6: micro-stops not recorded in MES */
+  {
+    const n = sum(LOTS.map(l => l.micro)), mins = sum(LOTS.map(l => l.microMin)), kg = sum(LOTS.map(l => l.microMin * l.spd * PROD[l.prod].kgm));
+    const byP = PKEYS.map(k => { const L = LOTS.filter(l => l.prod === k); return [k, sum(L.map(l => l.micro)) / L.length]; }).sort((a, b) => b[1] - a[1]);
+    const hiSp = LOTS.filter(l => l.speedDev > 0.6), loSp = LOTS.filter(l => l.speedDev <= 0.6);
+    out.push({ id: 'R6', cat: '효율', src: ['Historian', 'MES'], title: 'Historian이 찾은 짧은 정지를 MES 비가동 이력에 자동 등록하고 사유 입력 받기',
+      finding: `라인 속도가 0으로 떨어진 1~4분 정지가 ${fmt(n)}회(${fmt(mins / 60, 1)}시간) 있었지만 MES에는 기록되지 않았습니다. ${PROD[byP[0][0]].name}에서 로트당 ${fmt(byP[0][1], 1)}회로 가장 많고, 기준보다 0.6 m/min 넘게 빨리 돌린 로트는 로트당 ${fmt(mean(hiSp.map(l => l.micro)), 1)}회로 나머지 ${fmt(mean(loSp.map(l => l.micro)), 1)}회보다 많습니다.`,
+      ev: [['짧은 정지(30일)', `${fmt(n)}회 · ${fmt(mins / 60, 1)} h`], ['MES 비가동 기록', `${STOPS.filter(s => !s.planned).length}건 (짧은 정지 0건)`], ['놓친 생산량', `${fmt(kg / 1000, 1)} t`], ['가장 잦은 제품', PROD[byP[0][0]].name]],
+      action: 'Historian 속도 태그(CALND_MAIN_SPD_PV)가 0.5 m/min 아래로 1분 이상 머물면 MES에 비가동 후보로 올리고 작업자에게 사유를 묻습니다. 사유가 쌓이면 와인더 장력·시트 끊김 등 원인별로 다시 분석합니다.',
+      benefit: kg * 0.5 * MARGIN, bnote: `놓친 생산량 × 회복 50%(가정) × 공헌이익 ${fmt(MARGIN)}원/kg(가상)`, conf: '보통', link: { v: 'oee' } });
+  }
+  /* R7 + R8: banbury energy model (OLS: kWh/batch ~ temp + mixing time + day) */
+  const X = LOTS.map(l => [l.bbT, l.mixTime, l.day]), Y = LOTS.map(l => l.kwhBatch), co = ols(X, Y);
+  {
+    const night = LOTS.filter(l => l.shift === 'C'), day = LOTS.filter(l => l.shift !== 'C'), dm = mean(night.map(l => l.mixTime)) - mean(day.map(l => l.mixTime));
+    const nb = sum(night.map(l => l.batches)), cost = dm * co[2] * nb * AVG_PRICE;
+    const qN = mean(night.map(l => l.pBub)), qD = mean(day.map(l => l.pBub));
+    out.push({ id: 'R7', cat: '효율', src: ['Historian', 'MES', 'EMS'], title: `야간 조 반바리 혼련 시간을 주간 수준(${fmt(mean(day.map(l => l.mixTime)), 0)}초)으로 맞춤`,
+      finding: `야간 조 배치당 혼련 시간이 ${fmt(dm, 0)}초 깁니다. 혼련 시간 1초당 배치 전력이 ${fmt(co[2], 3)} kWh 늘어나는 것으로 추정되어, 야간 조 ${fmt(nb, 0)}배치에서 ${fmt(dm * co[2] * nb, 0)} kWh를 더 썼습니다. 기포 불량은 야간 ${fmt(qN, 2)}% · 주간 ${fmt(qD, 2)}%로 긴 혼련이 품질을 높이지는 않았습니다.`,
+      ev: [['혼련 시간 차이', `+${fmt(dm, 0)}초/배치`], ['1초당 배치 전력', `${fmt(co[2], 3)} kWh`], ['야간 조 배치 수', `${fmt(nb, 0)}`], ['추가 전력(30일)', `${fmt(dm * co[2] * nb, 0)} kWh`]],
+      action: '혼련 종료를 시간 대신 배출 온도 기준으로 통일하고, 야간 조 작업 표준을 재교육합니다. MES 작업지시에 레시피별 혼련 시간 상한을 넣습니다.',
+      benefit: cost, bnote: '추가 전력 × 평균 전력 단가(시간대 가중)', conf: '보통', link: { v: 'oee' } });
+  }
+  {
+    const slope = co[3], first = LOTS.filter(l => l.day < 7), last = LOTS.filter(l => l.day >= DAYS - 7);
+    const adj = l => l.kwhBatch - co[1] * (l.bbT - 118) - co[2] * (l.mixTime - 268);
+    const d = mean(last.map(adj)) - mean(first.map(adj)), nb = sum(LOTS.map(l => l.batches));
+    out.push({ id: 'R8', cat: '설비', src: ['EMS', 'Historian'], title: '반바리 배치당 전력이 꾸준히 오름: 다음 계획 정비(11/29)에 로터·냉각수 점검',
+      finding: `온도와 혼련 시간의 영향을 빼고 보면 배치당 전력이 하루 ${fmt(slope, 3)} kWh씩 올라, 첫 주보다 마지막 주가 ${fmt(d, 2)} kWh(${fmt(d / mean(first.map(adj)) * 100, 1)}%) 높습니다. 로터 마모나 챔버 냉각 저하일 수 있으나 원인은 확정하지 않았습니다.`,
+      ev: [['배치당 전력 증가', `${fmt(slope, 3)} kWh/일`], ['첫 주 → 마지막 주', `${fmt(mean(first.map(adj)), 1)} → ${fmt(mean(last.map(adj)), 1)} kWh`], ['모델 설명 변수', '내부 온도·혼련 시간·날짜'], ['분석 배치 수', fmt(nb, 0)]],
+      action: '11/29 계획 정비 때 로터 팁 간극과 챔버 냉각수 유량을 점검합니다. 점검 결과를 MES 설비 이력에 남기고, 같은 지표를 예지 보전 감시 항목으로 등록합니다.',
+      benefit: d * nb * AVG_PRICE, bnote: '증가분 × 월 배치 수 × 평균 전력 단가 (방치 시 추가 비용)', conf: '보통', link: { v: 'oee' }, trend: true });
+  }
+  return out.sort((a, b) => b.benefit - a.benefit);
+}
+const RECS = buildRecs();
+const LSKEY = 'axInsight.recState';
+let REC_ST = (() => { try { return JSON.parse(localStorage.getItem(LSKEY) || '{}'); } catch { return {}; } })();
+const recStatus = r => REC_ST[r.id]?.st || r.preset || '신규';
+function setRecStatus(id, st) { REC_ST[id] = { st, at: new Date().toLocaleString('ko-KR') }; try { localStorage.setItem(LSKEY, JSON.stringify(REC_ST)); } catch { /* storage blocked */ } }
+
+/* =========================================================================
+ * 6. Charts (SVG, no library)
+ * ========================================================================= */
+function niceStep(range, n) { const raw = range / Math.max(1, n), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+function ticks(lo, hi, n = 4) { const s = niceStep(hi - lo || 1, n), out = []; for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + 1e-9; v += s) out.push(+v.toFixed(10)); return out; }
+const short = v => Math.abs(v) >= 1e6 ? fmt(v / 1e6, 1) + 'M' : Math.abs(v) >= 1e4 ? fmt(v / 1e3, 0) + 'k' : fmt(v, Math.abs(v) < 10 && v % 1 ? 1 : 0);
+/* o: { cats | x:[a,b], series:[{type:'line'|'bar'|'scatter', color, data, tip(i)|p.tip, dash, w, shape}], stack, y:[a,b], yIncl, yf, xf, bands, ybands, hl, vl, h, m } */
+function chart(el, o) {
+  if (!el) return;
+  const W = Math.max(220, el.clientWidth - 12), H = o.h || 220, m = Object.assign({ l: 46, r: 12, t: 10, b: 24 }, o.m || {}), iw = W - m.l - m.r, ih = H - m.t - m.b, S = o.series || [];
+  const ys = [];
+  if (o.stack) { ys.push(0); o.cats.forEach((_, i) => ys.push(sum(S.map(s => s.data[i] || 0)))); }
+  else S.forEach(s => s.data.forEach(p => { const y = typeof p === 'number' ? p : p?.y; if (y != null && isFinite(y)) ys.push(y); }));
+  (o.yIncl || []).forEach(v => ys.push(v)); (o.hl || []).forEach(h => ys.push(h.y));
+  let y0 = o.y?.[0] ?? Math.min(...ys), y1 = o.y?.[1] ?? Math.max(...ys); if (!(y1 > y0)) { y0 -= 1; y1 += 1; }
+  const span = y1 - y0; if (o.y?.[0] == null && y0 !== 0) y0 -= span * 0.08; if (o.y?.[1] == null) y1 += span * 0.08;
+  const Y = v => m.t + (y1 - v) / (y1 - y0) * ih;
+  let X, bw = 0, xt = [];
+  if (o.cats) { bw = iw / o.cats.length; X = i => m.l + bw * (i + 0.5); const every = Math.max(1, Math.ceil(o.cats.length / Math.max(1, Math.floor(iw / (o.catW || 46))))); xt = o.cats.map((c, i) => i % every === 0 ? { x: X(i), s: c } : null).filter(Boolean); }
+  else { const xs = S.flatMap(s => s.data.map(p => p.x)); let [a, b] = o.x || [Math.min(...xs), Math.max(...xs)]; if (!o.x) { const sp = (b - a) || 1; a -= sp * 0.04; b += sp * 0.04; } X = v => m.l + (v - a) / (b - a) * iw; xt = ticks(a, b, o.xn || 6).map(v => ({ x: X(v), s: (o.xf || short)(v) })); }
+  let g = '';
+  (o.bands || []).forEach(b => { const xa = o.cats ? m.l + bw * b.x0 : X(b.x0), xb = o.cats ? m.l + bw * b.x1 : X(b.x1); g += `<rect x="${xa}" y="${m.t}" width="${Math.max(0, xb - xa)}" height="${ih}" fill="${b.fill}"/>${b.label ? `<text x="${(xa + xb) / 2}" y="${m.t + 11}" text-anchor="middle" class="axm">${esc(b.label)}</text>` : ''}`; });
+  (o.ybands || []).forEach(b => { const ya = Y(Math.min(y1, b.y1)), yb = Y(Math.max(y0, b.y0)); g += `<rect x="${m.l}" y="${ya}" width="${iw}" height="${Math.max(0, yb - ya)}" fill="${b.fill}"/>${b.label ? `<text x="${W - m.r - 4}" y="${ya + 12}" text-anchor="end" class="axm">${esc(b.label)}</text>` : ''}`; });
+  ticks(y0, y1, o.yn || 4).forEach(v => { const y = Y(v); g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="#eef1f4"/><text x="${m.l - 6}" y="${y + 4}" text-anchor="end" class="ax">${(o.yf || short)(v)}</text>`; });
+  if (o.ylabel) g += `<text x="${m.l}" y="${m.t - 1}" class="axm">${esc(o.ylabel)}</text>`;
+  if (o.stack) o.cats.forEach((_, i) => { let acc = 0; S.forEach(s => { const v = s.data[i] || 0, ya = Y(acc), yb = Y(acc + v); g += `<rect x="${X(i) - bw * 0.36}" y="${yb}" width="${bw * 0.72}" height="${Math.max(0, ya - yb)}" fill="${s.color}" data-tip="${esc(s.tip ? s.tip(i) : `${s.name} ${fmt(v)}`)}"/>`; acc += v; }); });
+  else {
+    const bars = S.filter(s => s.type === 'bar');
+    S.forEach(s => {
+      if (s.type === 'bar') { const bi = bars.indexOf(s), w = bw * 0.72 / bars.length; s.data.forEach((v, i) => { if (v == null) return; const base = Y(Math.max(y0, 0)), y = Y(v); const col = typeof s.color === 'function' ? s.color(i) : s.color; g += `<rect x="${X(i) - bw * 0.36 + bi * w}" y="${Math.min(y, base)}" width="${w - 1}" height="${Math.abs(base - y)}" fill="${col}" data-tip="${esc(s.tip ? s.tip(i) : fmt(v, 1))}"${s.click ? ` data-click="${esc(s.click(i))}" style="cursor:pointer"` : ''}/>`; }); }
+      else if (s.type === 'line') {
+        const pts = s.data.map((p, i) => p == null || (typeof p === 'object' && p.y == null) ? null : o.cats ? [X(i), Y(p)] : [X(p.x), Y(p.y)]);
+        let d = '', pen = false; pts.forEach(p => { if (!p) { pen = false; return; } d += (pen ? ' L' : ' M') + p[0].toFixed(1) + ',' + p[1].toFixed(1); pen = true; });
+        g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 1.8}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''}/>`;
+        if (s.tip && pts.length <= 400) pts.forEach((p, i) => { if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="${s.dots ? 2.6 : 5}" fill="${s.dots ? s.color : 'transparent'}" data-tip="${esc(s.tip(i))}"/>`; });
+      } else if (s.type === 'scatter') s.data.forEach(p => {
+        const cx = X(p.x), cy = Y(p.y), col = p.c || s.color, attr = `data-tip="${esc(p.tip || '')}"${p.click ? ` data-click="${esc(p.click)}" style="cursor:pointer"` : ''}`;
+        g += p.shape === 'diamond' ? `<path d="M${cx},${cy - 5} L${cx + 5},${cy} L${cx},${cy + 5} L${cx - 5},${cy} Z" fill="${col}" ${attr}/>` : `<circle cx="${cx}" cy="${cy}" r="${p.r || 3.2}" fill="${col}" fill-opacity="${p.op ?? 0.72}" ${attr}/>`;
+      });
+    });
+  }
+  (o.hl || []).forEach(h => { const y = Y(h.y); g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="${h.color || '#5a6573'}" stroke-dasharray="${h.dash || '4 3'}"/>${h.label ? `<text x="${W - m.r - 4}" y="${y - 4}" text-anchor="end" class="axm">${esc(h.label)}</text>` : ''}`; });
+  (o.vl || []).forEach(v => { const x = o.cats ? m.l + bw * v.x : X(v.x); g += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t + ih}" stroke="${v.color || '#1d232a'}" stroke-dasharray="3 3" opacity=".7"/>${v.label ? `<text x="${x + 4}" y="${m.t + 11}" class="axm" fill="#1d232a">${esc(v.label)}</text>` : ''}`; });
+  xt.forEach(t => { g += `<text x="${t.x}" y="${H - 6}" text-anchor="middle" class="ax">${esc(t.s)}</text>`; });
+  if (o.xlabel) g += `<text x="${W - m.r}" y="${H - 6}" text-anchor="end" class="axm">${esc(o.xlabel)}</text>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+}
+const lg = items => `<div class="lg">${items.map(([c, t, box]) => `<span><i class="${box ? 'box' : ''}" style="background:${c}"></i>${esc(t)}</span>`).join('')}</div>`;
+/* tooltip + click delegation for every chart */
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest?.('[data-tip]'), tip = $('tip');
+  if (!t || !t.dataset.tip) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + 'px'; tip.style.top = Math.max(8, Math.min(innerHeight - h - 8, e.clientY + 14)) + 'px';
+});
+document.addEventListener('click', e => { const c = e.target.closest?.('[data-click]'); if (!c) return; const [v, p] = c.dataset.click.split(':'); if (v === 'lot') openLot(+p); if (v === 'day') { UI.energyDay = +p; render(); } });
+
+/* =========================================================================
+ * 7. Historian connection (same contract as the other PoC pages)
+ * ========================================================================= */
+const DEFAULT_BASE = 'https://hist.metaworx.co.kr', MENU_ID = 2;
+/* inside a sandboxed frame (published page) printing and requests to the Historian are blocked */
+const EMBED = (() => { try { return window.self !== window.top; } catch { return true; } })();
+const LSC = { conn: 'dcsPoc.conn', base: 'dcsPoc.base' };
+const TAGS = { crRet: [45, 'CALND_ROLL_02_RET_TEMP_PV'], coolT: [132, 'CALND_COOL_ROLL_TEMP_PV'], speed: [48, 'CALND_MAIN_SPD_PV'], bbT: [123, 'BNBRY_MX_TEMP_PV'], mxF: [124, 'CALND_MX_ROLL_1_TEMP_PV'], wmF: [128, 'CALND_WM_ROLL_1_TEMP_PV'] };
+const loadJson = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const H = { base: (() => { try { return localStorage.getItem(LSC.base); } catch { return null; } })() || DEFAULT_BASE, conn: EMBED ? null : loadJson(LSC.conn), source: 'sim', reason: '연결 안 됨', values: {}, at: '' };
+async function api(path, { method = 'GET', body } = {}, retried = false) {
+  if (!H.conn?.hrToken) throw Object.assign(new Error('연결 안 됨'), { code: 'noconn' });
+  const r = await fetch(H.base + path, { method, headers: { 'Content-Type': 'application/json', hrToken: H.conn.hrToken }, body: body ? JSON.stringify(body) : undefined });
+  if ((r.status === 400 || r.status === 401) && !retried && await refreshToken()) return api(path, { method, body }, true);
+  const text = await r.text(); let data; try { data = JSON.parse(text); } catch { data = text; }
+  if (!r.ok) throw Object.assign(new Error((data && data.message) || 'HTTP ' + r.status), { status: r.status });
+  return data;
+}
+async function refreshToken() {
+  const c = H.conn; if (!c?.refreshToken) return false;
+  try {
+    const r = await fetch(H.base + '/sys/login/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', hrToken: c.hrToken }, body: JSON.stringify({ coId: c.coId, coCd: c.coCd, id: c.loginId, hrToken: c.hrToken, refreshToken: c.refreshToken }) });
+    const d = await r.json();
+    if (d?.hasAuthorization && d.hrToken) { H.conn = { ...c, hrToken: d.hrToken, refreshToken: d.refreshToken || c.refreshToken }; try { localStorage.setItem(LSC.conn, JSON.stringify(H.conn)); } catch { /* ignore */ } return true; }
+  } catch { /* ignore */ }
+  return false;
+}
+const fmtDttm = d => d.getFullYear() + [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].map(pad2).join('');
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967295; }
+function simTag(tag, t) { // same deterministic model as the other calender pages
+  const ph = hash(tag) * Math.PI * 2, m = t / 60000, wave = Math.sin(m / 9 + ph) * 0.6 + Math.sin(m / 2.3 + ph * 2) * 0.4;
+  if (/SPD/.test(tag)) return +Math.max(0, 18 + wave * 4 + (Math.floor(m / 47) % 6 === 0 ? -18 : 0)).toFixed(1);
+  const base = /BNBRY/.test(tag) ? 118 : /COOL/.test(tag) ? 32 : /RET_TEMP/.test(tag) ? 92 : /MX_ROLL/.test(tag) ? 85 : 78;
+  return +(base + (hash(tag + 'd') > 0.75 ? wave * 9 : wave * 3)).toFixed(1);
+}
+async function fetchValues(at) {
+  const now = at ? at.getTime() : Date.now();
+  try {
+    const d = await api(`/hist/dcs-monitoring/${MENU_ID}/values`, { method: 'POST', body: at ? { histDttm: fmtDttm(at) } : {} });
+    const vals = {}; (d?.valueList || []).forEach(v => { if (v?.itemId != null) vals[v.itemId] = v.val == null ? null : Number(v.val); });
+    return { source: 'live', vals, at: d?.baseDttm || new Date(now).toLocaleString('ko-KR') };
+  } catch (e) {
+    const vals = {}; Object.values(TAGS).forEach(([id, tag]) => { vals[id] = simTag(tag, now); });
+    return { source: 'sim', vals, at: new Date(now).toLocaleString('ko-KR'), reason: e.code === 'noconn' ? '연결 안 됨' : e.status === 503 ? '시계열 DB 응답 없음' : e.message };
+  }
+}
+async function pollLive() {
+  const r = await fetchValues(null); H.source = r.source; H.values = r.vals; H.at = r.at; H.reason = r.reason || '';
+  renderChips(); if (UI.view === 'overview') renderLiveCheck();
+}
+const SNIPPET = `(()=>{const h=location.host,g=n=>decodeURIComponent((document.cookie.split('; ').find(c=>c.startsWith(h+'__'+n+'='))||'').split('=').slice(1).join('='));let r=localStorage.getItem(h+'__refreshToken');try{r=JSON.parse(r)}catch(e){}const o={hrToken:g('hrToken'),refreshToken:r,loginId:g('loginId'),coId:g('login_coId'),coCd:g('login_coCd')};const s=btoa(unescape(encodeURIComponent(JSON.stringify(o))));navigator.clipboard.writeText(s).then(()=>alert('연결 코드를 복사했습니다'),()=>prompt('아래 연결 코드를 복사하세요',s))})()`;
+$('snippet').textContent = SNIPPET;
+$('btnCopySnippet').onclick = () => navigator.clipboard.writeText(SNIPPET).then(() => { $('btnCopySnippet').textContent = '복사했습니다'; });
+$('btnConn').onclick = () => { $('baseUrl').value = H.base; $('connCode').value = ''; $('connDlg').showModal(); };
+$('btnConnCancel').onclick = () => $('connDlg').close();
+$('btnDisconnect').onclick = () => { H.conn = null; try { localStorage.removeItem(LSC.conn); } catch { /* ignore */ } $('connDlg').close(); pollLive(); };
+$('btnConnOk').onclick = () => {
+  try {
+    const o = JSON.parse(decodeURIComponent(escape(atob($('connCode').value.trim())))); if (!o.hrToken) throw new Error('hrToken이 없습니다');
+    H.base = $('baseUrl').value.trim().replace(/\/$/, '') || DEFAULT_BASE; H.conn = o;
+    try { localStorage.setItem(LSC.conn, JSON.stringify(o)); localStorage.setItem(LSC.base, H.base); } catch { /* ignore */ }
+    $('connDlg').close(); pollLive();
+  } catch (err) { alert('연결 코드를 읽지 못했습니다: ' + err.message); }
+};
+
+/* =========================================================================
+ * 8. Views
+ * ========================================================================= */
+const VIEWS = [
+  { grp: '개선 과제' },
+  { id: 'home', icon: '▶', name: '과제 시작 · 내 과제' },
+  { grp: '분석 도구' },
+  { id: 'overview', icon: '▦', name: '통합 현황' },
+  { id: 'trace', icon: '⇢', name: '로트 추적' },
+  { id: 'factor', icon: '⋰', name: '품질 요인 분석' },
+  { id: 'golden', icon: '◎', name: '최적 운전 조건' },
+  { id: 'energy', icon: 'ϟ', name: '에너지 분석' },
+  { id: 'oee', icon: '◔', name: '설비 효율' },
+  { grp: '개선' },
+  { id: 'recs', icon: '✓', name: '개선 제안' },
+  { grp: '설계' },
+  { id: 'spec', icon: '≡', name: '기능 정의(시안)' },
+];
+const UI = { view: 'home', task: null, lot: null, lotProd: 'all', lotBad: false, ftarget: 'defect', fprod: 'all', ffeat: null, gprod: 'all', energyDay: null, recCat: '전체', histDots: null };
+function setView(v, opt = {}) { Object.assign(UI, opt); UI.view = v; renderNav(); render(); $('main').scrollTop = 0; }
+function openLot(i) { UI.lot = i; UI.histDots = null; setView('trace'); }
+function renderNav() {
+  const cur = UI.task && TASKS.find(t => t.id === UI.task);
+  $('nav').innerHTML = VIEWS.map(v => v.grp ? `<div class="grp">${v.grp}</div>` : `<button data-v="${v.id}" class="${UI.view === v.id ? 'on' : ''}"><i>${v.icon}</i>${v.name}${v.id === 'recs' ? ` <span class="muted" style="margin-left:auto">${RECS.filter(r => recStatus(r) === '신규').length}</span>` : ''}</button>` +
+    (v.id === 'home' && cur ? `<button data-v="task" class="${UI.view === 'task' || UI.view === 'report' ? 'on' : ''}" style="padding-left:26px"><i>›</i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cur.title)} <span class="muted">${cur.finished ? '완료' : (cur.step + 1) + '단계'}</span></span></button>` : '')).join('') +
+    `<div class="foot">대상: 카렌다 라인 1개<br>제품 4종 · 로트 ${LOTS.length}개<br>기간 ${md(T0)} ~ ${md(T1 - 1)} (30일)<br>${ENGINE}</div>`;
+}
+$('nav').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
+function renderChips() {
+  const live = H.source === 'live';
+  $('chips').innerHTML = `<span class="chip ${live ? 'live' : ''}" title="${esc(live ? '기준 시각 ' + H.at : H.reason)}"><b>Historian</b> ${live ? '● 실측 연결' : '○ 샘플 (' + esc(H.reason || '연결 안 됨') + ')'}</span>` +
+    ['MES', 'QMS', 'EMS'].map(s => `<span class="chip"><b>${s}</b> 샘플 (연동 가정)</span>`).join('');
+  $('btnConn').textContent = H.conn ? 'Historian 연결 설정' : 'Historian 연결';
+  if (EMBED) { $('btnConn').hidden = true; $('chips').firstElementChild.lastChild.textContent = ' ○ 샘플 (공유 페이지는 연결 불가)'; }
+}
+const vh = (title, desc, right = '') => `<div class="vh"><h2>${title}</h2><p>${desc}</p><span class="sp"></span>${right}</div>`;
+const kpi = (label, val, sub, src) => `<div class="pnl kpi"><small>${label}${src ? ' ' + srcTag(src) : ''}</small><b class="num">${val}</b><span class="d">${sub || ''}</span></div>`;
+const delta = (now, prev, d, unit, lowerBetter = true) => { const dv = now - prev, good = lowerBetter ? dv < 0 : dv > 0; return Math.abs(dv) < 10 ** -d / 2 ? '전 7일과 같음' : `전 7일 대비 ${sgn(dv, d)}${unit} · ${good ? '개선' : '악화'}`; };
+
+function render() {
+  const v = UI.view, main = $('main');
+  $('tip').style.display = 'none';
+  main.innerHTML = `<section class="view on" id="v-${v}"></section>`;
+  ({ home: vHome, task: vTask, report: vReport, overview: vOverview, trace: vTrace, factor: vFactor, golden: vGolden, energy: vEnergy, oee: vOee, recs: vRecs, spec: vSpec })[v]($('v-' + v));
+}
+
+/* ---- 8.1 Overview ---- */
+function vOverview(el) {
+  const w1 = agg(DAYS - 7, DAYS - 1), w0 = agg(DAYS - 14, DAYS - 8), opp = sum(RECS.filter(r => !['기각', '효과 확인'].includes(recStatus(r))).map(r => r.benefit));
+  el.innerHTML = vh('통합 현황', `최근 7일(${md(DAY[DAYS - 7].t)}~${md(DAY[DAYS - 1].t)})과 그 전 7일 비교 · Historian·MES·QMS·EMS를 로트·시간·설비로 연결한 결과`) +
+    `<div class="grid g6">
+      ${kpi('설비종합효율(OEE)', fmt(w1.oee * 100, 1) + '%', delta(w1.oee * 100, w0.oee * 100, 1, '%p', false), 'MES·Historian')}
+      ${kpi('불량률', fmt(w1.defRate, 2) + '%', delta(w1.defRate, w0.defRate, 2, '%p'), 'QMS')}
+      ${kpi('에너지 원단위', fmt(w1.sec, 0) + ' kWh/t', delta(w1.sec, w0.sec, 0, ''), 'EMS÷MES')}
+      ${kpi('톤당 에너지 비용', won(w1.costT), delta(w1.costT / 1e4, w0.costT / 1e4, 1, '만 원'), 'EMS')}
+      ${kpi('불량 손실(7일)', won(w1.loss), delta(w1.loss / 1e4, w0.loss / 1e4, 0, '만 원'), 'QMS')}
+      ${kpi('개선 기회(월 추정)', won(opp), `미결 제안 ${RECS.filter(r => !['기각', '효과 확인'].includes(recStatus(r))).length}건 합계`, '분석 엔진')}
+    </div>
+    <div class="grid" style="grid-template-columns:1.35fr 1fr">
+      <section class="pnl"><h3>일별 추이 <small>점선: 냉각롤 온도 조건 변경(11/19)</small></h3>${lg([['var(--s1)', '불량률(%)'], ['var(--s2)', '에너지 원단위(kWh/t)'], ['var(--s3)', 'OEE(%)']])}
+        <div class="ch" id="ovA" style="height:150px"></div><div class="ch" id="ovB" style="height:150px"></div><div class="ch" id="ovC" style="height:150px"></div></section>
+      <section class="pnl"><h3>개선 기회 상위 <small>근거·효과 금액은 개선 제안에서 확인</small><span class="sp"></span><button class="btn sm" data-go="recs">개선 제안</button></h3>
+        <div class="scroll"><table class="t"><thead><tr><th>구분</th><th>제안</th><th class="n">월 효과(추정)</th><th>상태</th></tr></thead><tbody>
+        ${RECS.map(r => `<tr class="click" data-go="recs"><td class="nw">${esc(r.cat)}</td><td>${esc(r.title)}<div class="muted" style="font-size:11.5px">${r.src.join(' · ')} · 신뢰도 ${r.conf}</div></td><td class="n">${won(r.benefit)}</td><td class="nw">${recBadge(r)}</td></tr>`).join('')}
+        </tbody></table></div></section>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1.35fr">
+      <section class="pnl" id="liveBox"></section>
+      <section class="pnl"><h3>데이터 연결 상태 <small>네 시스템을 무엇으로 이어 붙였는지</small></h3>
+        <table class="t"><thead><tr><th>시스템</th><th>이 분석에서 쓰는 데이터</th><th class="n">건수(30일)</th><th>연결 기준</th><th>연결률</th></tr></thead><tbody>
+          <tr><td><b>Historian</b></td><td>공정 신호 ${Object.keys(TAGS).length + 2}개 태그 (온도·속도·혼련 시간)</td><td class="n">${fmt(NMIN * 9)}점</td><td>시각 → 로트 시간 구간</td><td>${badge('ok', '100%')}</td></tr>
+          <tr><td><b>MES</b></td><td>작업지시·로트 실적·비가동 이력</td><td class="n">${LOTS.length}로트 · ${STOPS.length}정지</td><td>로트 번호, 시작·종료 시각</td><td>${badge('ok', '100%')}</td></tr>
+          <tr><td><b>QMS</b></td><td>로트 검사(불량 유형·두께), 원료 수입검사</td><td class="n">${LOTS.length * 2}건</td><td>로트 번호, 원료 입고 번호</td><td>${badge('ok', '100%')}</td></tr>
+          <tr><td><b>EMS</b></td><td>설비별 전력 1분 값(5개 계통), 요금 시간대</td><td class="n">${fmt(NMIN * 5)}점</td><td>시각 → 로트·정지 구간</td><td>${badge('ok', '100%')}</td></tr>
+        </tbody></table>
+        <div class="pb note">짧은 정지 ${fmt(sum(LOTS.map(l => l.micro)))}회는 MES에 없고 Historian 속도 신호에서만 찾았습니다. 시스템 사이의 이런 빈틈을 찾는 것도 통합 분석의 효과입니다.</div></section>
+    </div>`;
+  const cats = DAY.map(D => md(D.t)), vl = [{ x: ADOPT_D, label: '' }];
+  chart($('ovA'), { cats, h: 150, series: [{ type: 'line', color: 'var(--s1)', data: DAY.map(D => D.defRate), dots: true, tip: i => `${cats[i]} 불량률 ${fmt(DAY[i].defRate, 2)}%` }], vl, yf: v => fmt(v, 1) });
+  chart($('ovB'), { cats, h: 150, series: [{ type: 'line', color: 'var(--s2)', data: DAY.map(D => D.sec), dots: true, tip: i => `${cats[i]} 원단위 ${fmt(DAY[i].sec, 0)} kWh/t\n비가동 ${fmt(DAY[i].stopMin / 60, 1)} h` }], vl });
+  chart($('ovC'), { cats, h: 150, series: [{ type: 'line', color: 'var(--s3)', data: DAY.map(D => D.oee * 100), dots: true, tip: i => `${cats[i]} OEE ${fmt(DAY[i].oee * 100, 1)}%\n가동률 ${fmt(DAY[i].avail * 100, 1)} · 성능 ${fmt(DAY[i].perf * 100, 1)} · 품질 ${fmt(DAY[i].qual * 100, 1)}` }], vl });
+  renderLiveCheck();
+}
+el_go();
+function el_go() { document.addEventListener('click', e => { const g = e.target.closest?.('[data-go]'); if (g) setView(g.dataset.go); }); }
+function recBadge(r) { const s = recStatus(r); return badge(s === '신규' ? 'info' : 'ok', s); }
+/* current operating conditions vs golden range of the running product (MES order is sample: 제품 B) */
+function renderLiveCheck() {
+  const box = $('liveBox'); if (!box) return;
+  const pk = 'B', G = GOLD[pk], live = H.source === 'live', v = id => { const x = H.values[TAGS[id][0]]; return x == null || isNaN(x) ? null : x; };
+  const cur = { crRet: v('crRet'), coolT: v('coolT'), speedDev: v('speed') == null ? null : v('speed') - PROD[pk].spd, bbT: v('bbT'), mxF: v('mxF'), wmF: v('wmF') };
+  const rows = ['crRet', 'coolT', 'speedDev', 'bbT', 'mxF', 'wmF'].map(id => {
+    const r = G.RM[id], x = cur[id], f = FM[id];
+    const st = x == null ? 'none' : (x < r.g10 - (r.g90 - r.g10) || x > r.g90 + (r.g90 - r.g10)) ? 'crit' : (x < r.g10 || x > r.g90) ? 'warn' : 'ok';
+    return { f, r, x, st };
+  });
+  const stopped = v('speed') != null && v('speed') < 0.5;
+  box.innerHTML = `<h3>지금 운전 조건 점검 <small>${PROD[pk].name} 최적 범위 대비</small><span class="sp"></span>${srcTag(live ? 'Historian 실측' : 'Historian 샘플')}</h3>
+    <table class="t"><thead><tr><th>신호</th><th class="n">현재</th><th class="n">최적 범위(골든 로트)</th><th>판정</th></tr></thead><tbody>
+    ${rows.map(o => `<tr><td>${esc(o.f.label)}<div class="tag">${esc(o.f.tag)}</div></td><td class="n">${o.x == null ? '미수신' : fmt(o.x, o.f.d) + ' ' + o.f.unit}</td><td class="n">${fmt(o.r.g10, o.f.d)} ~ ${fmt(o.r.g90, o.f.d)}</td><td>${stopped && o.f.id === 'speedDev' ? badge('info', '라인 정지') : badge(o.st)}</td></tr>`).join('')}
+    </tbody></table><div class="pb note">기준 시각 ${esc(H.at)} · 현재 작업지시는 MES 샘플(${PROD[pk].name}). 범위를 벗어나면 모니터링 경보가 아니라 "어떤 값으로 되돌리면 되는지"를 함께 보여 줍니다.</div>`;
+}
+
+/* ---- 8.2 Lot trace (golden thread) ---- */
+function vTrace(el) {
+  let L = LOTS.filter(l => (UI.lotProd === 'all' || l.prod === UI.lotProd) && (!UI.lotBad || l.defect >= 2.5)).slice().reverse();
+  if (UI.lot == null) UI.lot = LOTS.filter(l => l.drift).at(-1).i;
+  const l = LOTS[UI.lot];
+  const lotSt = x => x.defect >= 4 ? 'crit' : x.defect >= 2.5 ? 'warn' : 'ok';
+  el.innerHTML = vh('로트 추적', '로트 하나의 공정 신호(Historian) · 작업 실적(MES) · 검사 결과(QMS) · 전력(EMS)을 같은 시간축에서 봅니다') +
+    `<div class="grid" style="grid-template-columns:380px 1fr;align-items:start">
+      <section class="pnl" style="height:calc(100vh - 140px)"><h3>로트 <small>${L.length}개 · 최신순</small><span class="sp"></span>
+        <select id="lotProd"><option value="all">전체 제품</option>${PKEYS.map(k => `<option value="${k}" ${UI.lotProd === k ? 'selected' : ''}>${PROD[k].name}</option>`).join('')}</select>
+        <label class="ck"><input type="checkbox" id="lotBad" ${UI.lotBad ? 'checked' : ''}>불량 2.5% 이상</label></h3>
+        <div class="scroll" style="flex:1"><table class="t"><thead><tr><th>로트</th><th>시작</th><th>제품</th><th class="n">불량률</th></tr></thead><tbody>
+        ${L.map(x => `<tr class="click ${x.i === l.i ? 'sel' : ''}" data-lot="${x.i}"><td class="nw">${x.id}</td><td class="nw num">${mdhm(x.t0)}</td><td class="nw">${PROD[x.prod].name}</td><td class="n">${badge(lotSt(x), fmt(x.defect, 2) + '%')}</td></tr>`).join('')}
+        </tbody></table></div></section>
+      <div id="lotDetail"></div>
+    </div>`;
+  $('lotProd').onchange = e => { UI.lotProd = e.target.value; render(); };
+  $('lotBad').onchange = e => { UI.lotBad = e.target.checked; render(); };
+  el.querySelector('tbody').onclick = e => { const r = e.target.closest('[data-lot]'); if (r) { UI.lot = +r.dataset.lot; UI.histDots = null; render(); } };
+  renderLotDetail(l);
+  el.querySelector('tr.sel')?.scrollIntoView({ block: 'center' });
+}
+function lotDiag(l) {
+  const G = GOLD[l.prod], out = [];
+  G.rows.forEach(r => { const v = l[r.f.id]; if (v < r.g10 || v > r.g90) out.push({ r, v, gap: v < r.g10 ? v - r.g10 : v - r.g90 }); });
+  return out.sort((a, b) => Math.abs(b.gap) / (b.r.g90 - b.r.g10 || 1) - Math.abs(a.gap) / (a.r.g90 - a.r.g10 || 1));
+}
+function renderLotDetail(l) {
+  const P = PROD[l.prod], G = GOLD[l.prod], dg = lotDiag(l), stops = STOPS.filter(s => s.m1 > l.m0 - 60 && s.m0 < l.m1 + 60);
+  const types = [['pThk', '두께 불량'], ['pBub', '기포'], ['pSurf', '표면 흠'], ['pWid', '폭 불량']];
+  const topType = types.reduce((a, b) => l[b[0]] > l[a[0]] ? b : a);
+  const cause = { pThk: ['crRet', 'speedDev'], pBub: ['moisture', 'bbT'], pSurf: ['coolT'], pWid: [] }[topType[0]];
+  const hit = dg.filter(d => cause.includes(d.r.f.id) && !(d.r.f.id === 'speedDev' && d.gap < 0) && !(d.r.f.id === 'moisture' && d.gap < 0));
+  const summary = l.defect < 2 ? `불량률 ${fmt(l.defect, 2)}%로 양호한 로트입니다.${dg.length ? ` 다만 ${dg.map(d => d.r.f.label).join(', ')}이(가) 최적 범위 밖이었습니다.` : ' 주요 조건이 모두 최적 범위 안이었습니다.'}`
+    : `가장 큰 불량은 ${topType[1]} ${fmt(l[topType[0]], 2)}%입니다. ${hit.length ? hit.map(d => `${d.r.f.label}이(가) ${fmt(d.v, d.r.f.d)}${d.r.f.unit}로 최적 범위(${fmt(d.r.g10, d.r.f.d)}~${fmt(d.r.g90, d.r.f.d)})보다 ${fmt(Math.abs(d.gap), d.r.f.d)}${d.r.f.unit} ${d.gap > 0 ? '높았습니다' : '낮았습니다'}`).join('. ') + '. 품질 요인 분석에서 이 신호가 해당 불량과 관련이 큰 것으로 나왔습니다.' : '관련 신호는 범위 안이어서 다른 원인(원료 로트, 설비 상태)을 확인해야 합니다.'}`;
+  $('lotDetail').innerHTML = `
+    <section class="pnl" style="margin-bottom:12px"><h3 style="font-size:14px">${l.id} <small>${esc(P.name)} · ${l.wo} · ${mdhm(l.t0)} ~ ${hm(l.t1)} (${fmt(l.dur / 60, 1)} h) · ${SHIFT_NAME[l.shift]}</small><span class="sp"></span>${badge(l.defect >= 4 ? 'crit' : l.defect >= 2.5 ? 'warn' : 'ok', '불량률 ' + fmt(l.defect, 2) + '%')}</h3>
+      <div class="pb"><div class="callout">${esc(summary)}<div class="muted" style="font-size:11.5px">${ENGINE} · 사람이 확인해야 하는 해석입니다</div></div></div>
+      <div class="sys">
+        <div><h4>MES ${srcTag('작업 실적')}</h4><dl><dt>생산량</dt><dd>${fmt(l.kg / 1000, 2)} t · ${fmt(l.kg / P.kgm, 0)} m</dd><dt>운전 시간</dt><dd>${fmt(l.runMin / 60, 2)} h</dd><dt>평균 속도</dt><dd>${fmt(l.spd, 1)} m/min (기준 ${P.spd})</dd><dt>앞뒤 비가동</dt><dd>${stops.length ? stops.map(s => s.reason).join(', ') : '없음'}</dd></dl></div>
+        <div><h4>QMS ${srcTag('검사')}</h4><dl>${types.map(([k, n]) => `<dt>${n}</dt><dd>${fmt(l[k], 2)}%</dd>`).join('')}<dt>두께 편차(σ)</dt><dd>${fmt(l.thk, 1)} μm</dd><dt>원료 수분(수입검사)</dt><dd>${fmt(l.moisture, 2)}%</dd></dl></div>
+        <div><h4>EMS ${srcTag('전력')}</h4><dl><dt>전력량</dt><dd>${fmt(l.kwh, 0)} kWh</dd><dt>원단위</dt><dd>${fmt(l.sec, 0)} kWh/t</dd><dt>전력 비용</dt><dd>${won(l.cost)}</dd>${COMP.slice(0, 3).map(([k, n]) => `<dt>${n}</dt><dd>${fmt(l.kwhC[k] / l.kwh * 100, 0)}%</dd>`).join('')}</dl></div>
+        <div><h4>Historian ${srcTag('공정 신호 평균')}</h4><dl>${['crRet', 'coolT', 'bbT', 'mixTime'].map(id => `<dt>${FM[id].label.replace('카렌다 ', '')}</dt><dd>${fmt(l[id], FM[id].d)} ${FM[id].unit}</dd>`).join('')}<dt>짧은 정지</dt><dd>${l.micro}회 · ${l.microMin}분</dd></dl></div>
+      </div></section>
+    <section class="pnl" style="margin-bottom:12px"><h3>같은 시간축 보기 <small>회색 띠: 최적 범위 · 세로 음영: 짧은 정지 · 마우스를 올리면 같은 시각의 값</small><span class="sp"></span>
+      <span class="note" id="histNote">${UI.histDots ? `Historian 실측 ${UI.histDots.n}점 표시 중` : ''}</span><button class="btn sm" id="btnHist" ${H.conn ? '' : 'disabled title="Historian 연결 후 사용"'}>Historian 실측 대조</button></h3>
+      <div id="lanes" style="height:430px;position:relative;margin:4px 6px"></div></section>
+    <section class="pnl"><h3>최적 조건 대비 <small>골든 로트 ${GOLDEN.length}개 기준 (P10~P90, 제품 공통)</small></h3>
+      <table class="t"><thead><tr><th>신호</th><th>원천</th><th class="n">이 로트</th><th class="n">최적 범위</th><th class="n">벗어난 정도</th><th>판정</th></tr></thead><tbody>
+      ${G.rows.map(r => { const v = l[r.f.id], gap = v < r.g10 ? v - r.g10 : v > r.g90 ? v - r.g90 : 0; return `<tr><td>${esc(r.f.label)}</td><td>${srcTag(r.f.src)}</td><td class="n">${fmt(v, r.f.d)} ${r.f.unit}</td><td class="n">${fmt(r.g10, r.f.d)} ~ ${fmt(r.g90, r.f.d)}</td><td class="n">${gap ? sgn(gap, r.f.d) : '—'}</td><td>${badge(gap ? 'warn' : 'ok', gap ? '범위 밖' : '범위 안')}</td></tr>`; }).join('')}
+      </tbody></table></section>`;
+  drawLanes(l);
+  $('btnHist').onclick = () => loadHistDots(l);
+}
+/* per-minute traces for one lot: process signals synthesized around the lot means; power is the EMS minute value */
+function lotTraces(l) {
+  const R = mulberry32(l.i * 7919 + 13), n = l.m1 - l.m0, P = PROD[l.prod];
+  const ar = (s, rho = 0.92) => { let x = 0; return () => (x = rho * x + Math.sqrt(1 - rho * rho) * s * (R() * 2 - 1) * 1.7); };
+  const nC = ar(0.5), nK = ar(0.5), nB = ar(1.2), nS = ar(0.25);
+  const bump = u => u < 0.15 ? u / 0.15 * 0.3 : u < 0.35 ? 0.3 + (u - 0.15) / 0.2 * 0.7 : u < 0.85 ? 1 : 1 - (u - 0.85) / 0.15 * 0.5;
+  const out = { crRet: [], coolT: [], bbT: [], spd: [], pw: [] };
+  for (let k = 0; k < n; k++) {
+    const u = k / n, mi = l.m0 + k, t = T0 + mi * MIN, dev = l.crRet - 92;
+    out.crRet.push([t, l.drift ? 92 + dev / 0.75 * bump(u) + nC() : l.crRet + nC()]);
+    out.coolT.push([t, l.coolT + nK()]);
+    out.bbT.push([t, l.bbT + nB() + 2.5 * Math.sin(k / 4.47 * Math.PI * 2 / 1)]);
+    out.spd.push([t, MICRO[mi] ? 0 : l.spd + nS()]);
+    out.pw.push([t, PW[mi]]);
+  }
+  return out;
+}
+function drawLanes(l) {
+  const box = $('lanes'), W = box.clientWidth, Hh = box.clientHeight, tr = lotTraces(l), G = GOLD[l.prod].RM, P = PROD[l.prod];
+  const lanes = [
+    { k: 'crRet', label: '#2 롤 리턴 온도', unit: '℃', src: 'Historian', color: 'var(--s1)', band: [G.crRet.g10, G.crRet.g90], hk: 'crRet' },
+    { k: 'coolT', label: '냉각롤 온도', unit: '℃', src: 'Historian', color: 'var(--s4)', band: [G.coolT.g10, G.coolT.g90], hk: 'coolT' },
+    { k: 'bbT', label: '반바리 내부 온도', unit: '℃', src: 'Historian', color: 'var(--s2)', band: [G.bbT.g10, G.bbT.g90], hk: 'bbT' },
+    { k: 'spd', label: '라인 속도', unit: 'm/min', src: 'Historian', color: 'var(--s3)', band: [P.spd + G.speedDev.g10, P.spd + G.speedDev.g90], hk: 'speed' },
+    { k: 'pw', label: '라인 전력', unit: 'kW', src: 'EMS', color: 'var(--s5)', band: null },
+  ];
+  const L = 140, Rm = 14, T = 6, gap = 10, lh = (Hh - T - 22 - gap * (lanes.length - 1)) / lanes.length, t0 = l.t0, t1 = l.t1;
+  const x = t => L + (t - t0) / (t1 - t0) * (W - L - Rm);
+  let g = '';
+  for (let mi = l.m0; mi < l.m1; mi++) if (MICRO[mi] && !MICRO[mi - 1]) { let e = mi; while (MICRO[e]) e++; g += `<rect x="${x(T0 + mi * MIN)}" y="${T}" width="${Math.max(2, x(T0 + e * MIN) - x(T0 + mi * MIN))}" height="${Hh - T - 22}" fill="rgba(29,35,42,.08)"><title>짧은 정지 ${hm(T0 + mi * MIN)} · ${e - mi}분 (MES 미기록)</title></rect>`; }
+  const geo = [];
+  lanes.forEach((ln, i) => {
+    const y0 = T + i * (lh + gap), pts = tr[ln.k], vs = pts.map(p => p[1]).concat(ln.band || []), dots = UI.histDots?.[ln.hk] || [];
+    dots.forEach(d => vs.push(d[1]));
+    let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+    const y = v => y0 + (hi - v) / (hi - lo) * lh; geo.push({ ln, y, pts });
+    g += `<rect x="${L}" y="${y0}" width="${W - L - Rm}" height="${lh}" fill="#fafbfc" stroke="#eef1f4"/>`;
+    if (ln.band) g += `<rect x="${L}" y="${y(ln.band[1])}" width="${W - L - Rm}" height="${Math.max(1, y(ln.band[0]) - y(ln.band[1]))}" fill="#e9edf1"/>`;
+    g += `<text x="${L - 8}" y="${y0 + 14}" text-anchor="end" font-size="12" font-weight="700" fill="${ln.color}">${ln.label}</text><text x="${L - 8}" y="${y0 + 29}" text-anchor="end" class="axm">${ln.src} · ${ln.unit}</text>`;
+    g += `<text x="${L + 4}" y="${y0 + 11}" class="axm">${fmt(hi, 0)}</text><text x="${L + 4}" y="${y0 + lh - 3}" class="axm">${fmt(lo, 0)}</text>`;
+    const step = Math.max(1, Math.floor(pts.length / 600));
+    g += `<path d="M${pts.filter((_, j) => j % step === 0).map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' L')}" fill="none" stroke="${ln.color}" stroke-width="1.4"/>`;
+    dots.forEach(d => { if (d[0] >= t0 && d[0] <= t1) g += `<circle cx="${x(d[0])}" cy="${y(d[1])}" r="3.5" fill="#fff" stroke="#1d232a" stroke-width="1.5" data-tip="Historian 실측 ${hm(d[0])}\n${ln.label} ${fmt(d[1], 1)} ${ln.unit}"/>`; });
+  });
+  for (let k = 0; k <= 6; k++) { const t = t0 + (t1 - t0) * k / 6; g += `<text x="${x(t)}" y="${Hh - 6}" text-anchor="middle" class="ax">${hm(t)}</text>`; }
+  g += `<line id="lcur" x1="0" x2="0" y1="${T}" y2="${Hh - 22}" stroke="#1d232a" opacity="0"/>`;
+  box.innerHTML = `<svg width="${W}" height="${Hh}">${g}</svg>`;
+  box.onmousemove = e => {
+    const r = box.getBoundingClientRect(), px = e.clientX - r.left; if (px < L || px > W - Rm) return;
+    const i = Math.max(0, Math.min(geo[0].pts.length - 1, Math.round((px - L) / (W - L - Rm) * (geo[0].pts.length - 1))));
+    const c = $('lcur'); c.setAttribute('x1', px); c.setAttribute('x2', px); c.setAttribute('opacity', .5);
+    box.dataset.tip = `${hm(geo[0].pts[i][0])}\n` + geo.map(gm => `${gm.ln.label} ${fmt(gm.pts[i][1], 1)} ${gm.ln.unit}`).join('\n') + (MICRO[l.m0 + i] ? '\n짧은 정지 중' : '');
+  };
+  box.onmouseleave = () => { const c = $('lcur'); if (c) c.setAttribute('opacity', 0); };
+}
+async function loadHistDots(l) {
+  const n = 12, dots = { crRet: [], coolT: [], bbT: [], speed: [] }; let got = 0;
+  $('btnHist').disabled = true; $('histNote').textContent = 'Historian 조회 중…';
+  for (let k = 0; k < n; k++) {
+    const t = l.t0 + (l.t1 - l.t0) * (k + 0.5) / n;
+    try { const d = await api(`/hist/dcs-monitoring/${MENU_ID}/values`, { method: 'POST', body: { histDttm: fmtDttm(new Date(t)) } }); const vals = {}; (d?.valueList || []).forEach(v => { if (v?.itemId != null && v.val != null) vals[v.itemId] = Number(v.val); });
+      for (const key in dots) { const id = TAGS[key][0]; if (vals[id] != null) { dots[key].push([t, vals[id]]); got++; } } }
+    catch (e) { $('histNote').textContent = 'Historian 조회 실패: ' + (e.code === 'noconn' ? '연결 안 됨' : e.message); $('btnHist').disabled = false; return; }
+  }
+  UI.histDots = { ...dots, n: got }; renderLotDetail(l);
+  if (!got) $('histNote').textContent = '이 시간대에 Historian 값이 없습니다 (샘플 기간과 실측 기간이 다를 수 있음)';
+}
+
+/* ---- 8.3 Factor analysis ---- */
+function vFactor(el) {
+  const lots = LOTS.filter(l => UI.fprod === 'all' || l.prod === UI.fprod), T = TARGETS[UI.ftarget], rank = factorRank(lots, UI.ftarget);
+  if (!UI.ffeat || !rank.find(x => x.f.id === UI.ffeat)) UI.ffeat = rank[0].f.id;
+  const sel = rank.find(x => x.f.id === UI.ffeat), maxEta = Math.max(...rank.map(x => x.eta), 0.01);
+  el.innerHTML = vh('품질 요인 분석', '로트별로 공정 조건(Historian)·원료(QMS)·작업 조(MES)를 결과(QMS·EMS)와 맞대어, 어떤 조건이 결과를 가장 많이 설명하는지 줄 세웁니다',
+    `<span>결과</span><div class="seg" id="ft">${Object.entries(TARGETS).map(([k, t]) => `<button data-k="${k}" class="${UI.ftarget === k ? 'on' : ''}">${t.label}</button>`).join('')}</div>
+     <select id="fp"><option value="all">전체 제품</option>${PKEYS.map(k => `<option value="${k}" ${UI.fprod === k ? 'selected' : ''}>${PROD[k].name}</option>`).join('')}</select>`) +
+    `<div class="grid" style="grid-template-columns:minmax(560px,1fr) 1.15fr;align-items:start">
+      <section class="pnl"><h3>요인 순위 <small>${T.label} 기준 · 로트 ${lots.length}개</small></h3>
+        <table class="t"><thead><tr><th>요인</th><th>원천</th><th>영향도(η²)</th><th class="n">상관(r)</th><th>결과가 가장 나쁜 구간</th></tr></thead><tbody>
+        ${rank.map(x => { const [s, c] = strength(x.eta); return `<tr class="click ${x.f.id === UI.ffeat ? 'sel' : ''}" data-f="${x.f.id}"><td>${esc(x.f.label)}${x.ushape ? '<div class="muted" style="font-size:11px">양쪽 끝이 나쁨 · 적정 범위 있음</div>' : ''}</td><td>${srcTag(x.f.src)}</td>
+          <td style="min-width:150px"><div style="display:flex;gap:6px;align-items:center"><div class="bar" style="flex:1"><i style="width:${x.eta / maxEta * 100}%"></i></div><span class="num" style="width:34px;text-align:right">${fmt(x.eta, 2)}</span></div><div style="margin-top:2px">${badge(c, s)}</div></td>
+          <td class="n">${x.r == null ? '—' : fmt(x.r, 2)}</td><td class="nw">${esc(x.worst.label)} ${x.f.unit}<div class="muted" style="font-size:11.5px">${fmt(x.worst.mean, T.d)}${T.unit} · ${x.worst.n}로트</div></td></tr>`; }).join('')}
+        </tbody></table>
+        <div class="pb note">영향도(η²)는 요인을 5개 구간으로 나눴을 때 결과 차이로 설명되는 비율입니다(0~1). 상관(r)은 직선 관계만 잡아서, 적정 범위가 있는 U자 관계는 r이 작아도 η²가 큽니다. 통계적 관련성이며 원인을 확정하지 않습니다.</div></section>
+      <div>
+        <section class="pnl" style="margin-bottom:12px"><h3>${esc(sel.f.label)} × ${T.label} <small>점 하나가 로트 하나 · 누르면 로트 추적으로 이동</small></h3>
+          ${lg(PKEYS.filter(k => UI.fprod === 'all' || UI.fprod === k).map(k => [PCOLOR[k], PROD[k].name]))}<div class="ch" id="fsc" style="height:300px"></div><div style="padding:0 12px">${how('점이 왼쪽에서 오른쪽으로 갈수록 올라가면 값이 클수록 나쁘다는 뜻입니다. 주황 띠는 결과가 가장 나쁜 구간이며, 양쪽 끝이 모두 높으면 적정 범위가 있습니다.')}</div></section>
+        <section class="pnl"><h3>구간별 ${T.label} <small>막대 위 숫자는 로트 수</small></h3><div class="ch" id="fbin" style="height:200px"></div>
+          <div class="pb"><div class="callout" id="fmsg"></div></div></section>
+      </div></div>`;
+  $('ft').onclick = e => { const k = e.target.dataset.k; if (k) { UI.ftarget = k; UI.ffeat = null; render(); } };
+  $('fp').onchange = e => { UI.fprod = e.target.value; render(); };
+  el.querySelector('tbody').onclick = e => { const r = e.target.closest('[data-f]'); if (r) { UI.ffeat = r.dataset.f; render(); } };
+  const f = sel.f, B = sel.B;
+  if (f.cat) {
+    chart($('fsc'), { cats: B.map(b => b.label), h: 300, series: [{ type: 'bar', color: 'var(--s1)', data: B.map(b => b.mean), tip: i => `${B[i].label}\n평균 ${fmt(B[i].mean, T.d)}${T.unit} · ${B[i].n}로트` }], yIncl: [0] });
+  } else {
+    const wb = sel.worst;
+    chart($('fsc'), { h: 300, xlabel: `${f.label} (${f.unit})`, ylabel: `${T.label} (${T.unit})`, bands: [{ x0: wb.lo, x1: wb.hi, fill: 'rgba(233,161,0,.10)', label: '결과가 가장 나쁜 구간' }],
+      series: [{ type: 'scatter', data: lots.map(l => ({ x: l[f.id], y: l[UI.ftarget], c: PCOLOR[l.prod], tip: `${l.id} · ${PROD[l.prod].name}\n${f.label} ${fmt(l[f.id], f.d)} ${f.unit}\n${T.label} ${fmt(l[UI.ftarget], T.d)}${T.unit}`, click: 'lot:' + l.i })) }],
+      hl: [{ y: sel.my, label: `전체 평균 ${fmt(sel.my, T.d)}` }], xf: v => fmt(v, f.d === 2 ? 2 : Math.abs(v) < 10 ? 1 : 0), yf: v => fmt(v, T.d > 1 ? 1 : 0) });
+  }
+  chart($('fbin'), { cats: B.map(b => b.label), h: 200, series: [{ type: 'bar', color: i => B[i] === sel.worst ? 'var(--warnfill)' : 'var(--s1)', data: B.map(b => b.mean), tip: i => `${B[i].label} ${f.unit}\n평균 ${T.label} ${fmt(B[i].mean, T.d)}${T.unit}\n${B[i].n}로트` }], yIncl: [0], catW: 70, yf: v => fmt(v, T.d > 1 ? 1 : 0) });
+  const svg = $('fbin').querySelector('svg'); // lot counts above bars
+  if (svg) { const W = svg.width.baseVal.value, iw = W - 58, bw = iw / B.length; let ymax = Math.max(...B.map(b => b.mean)); B.forEach((b, i) => { svg.insertAdjacentHTML('beforeend', `<text x="${46 + bw * (i + .5)}" y="22" text-anchor="middle" class="axm">${b.n}</text>`); }); }
+  const ratio = sel.worst.mean / sel.best.mean;
+  $('fmsg').innerHTML = `<b>${esc(f.label)}</b>이(가) <b>${esc(sel.worst.label)} ${f.unit}</b>인 로트(${sel.worst.n}개)의 ${T.label}은 평균 <b>${fmt(sel.worst.mean, T.d)}${T.unit}</b>로, 가장 좋은 구간(${esc(sel.best.label)} ${f.unit}) ${fmt(sel.best.mean, T.d)}${T.unit}의 <b>${fmt(ratio, 1)}배</b>입니다. 영향도 ${fmt(sel.eta, 2)}(${strength(sel.eta)[0]}).${sel.ushape ? ' 값이 너무 낮아도, 너무 높아도 나빠지므로 상한·하한을 함께 관리해야 합니다.' : ''}${f.ctrl ? ' 운전 중 조정할 수 있는 조건입니다 → 최적 운전 조건 화면에서 권장 범위를 확인하세요.' : ' 운전으로 바로 조정할 수 없는 조건입니다 → 원료 기준·작업 관리 대상입니다.'}`;
+}
+
+/* ---- 8.4 Golden-lot operating conditions ---- */
+function vGolden(el) {
+  const G = GOLD[UI.gprod], P = PROD[UI.gprod] || { name: '전체 제품', spd: null };
+  const mIn = mean(G.IN.map(l => l.defect)), mOut = mean(G.OUT.map(l => l.defect)), sIn = mean(G.IN.map(l => l.sec)), sOut = mean(G.OUT.map(l => l.sec));
+  const outKg = sum(G.OUT.map(l => l.kg)), bQ = Math.max(0, mOut - mIn) / 100 * outKg * LOSS_PRICE, bE = Math.max(0, sOut - sIn) * outKg / 1000 * AVG_PRICE;
+  el.innerHTML = vh('최적 운전 조건', '불량은 낮고 에너지 원단위도 낮았던 로트(골든 로트)의 운전 조건을 찾아 권장 범위로 제시합니다',
+    `<div class="seg" id="gp">${['all', ...PKEYS].map(k => `<button data-k="${k}" class="${UI.gprod === k ? 'on' : ''}">${k === 'all' ? '전체 제품' : PROD[k].name}</button>`).join('')}</div>`) +
+    `<div class="grid g4">
+      ${kpi('골든 로트', `${G.G.length}개 / ${G.L.length}`, `불량률 하위 40%(≤${fmt(GDQ, 2)}%) 이면서 원단위가 제품 중앙값 이하 · 전체 ${GOLDEN.length}개로 범위 산출`, 'QMS·EMS')}
+      ${kpi('권장 범위 안 로트 불량률', fmt(mIn, 2) + '%', `밖 로트 ${fmt(mOut, 2)}% · 안 ${G.IN.length}개 / 밖 ${G.OUT.length}개`, 'QMS')}
+      ${kpi('권장 범위 안 로트 원단위', fmt(sIn, 0) + ' kWh/t', `밖 로트 ${fmt(sOut, 0)} kWh/t`, 'EMS')}
+      ${kpi('범위를 지켰다면(30일 추정)', won(bQ + bE), `불량 ${won(bQ)} + 전력 ${won(bE)} · 상한 추정`, '분석 엔진')}
+    </div>
+    <section class="pnl" style="margin-bottom:12px"><h3>신호별 권장 범위 <small>${esc(P.name)} · 판단 기준: 핵심 4개(${KEYF.map(k => FM[k].label).join(', ')})가 모두 권장 범위 안</small></h3>
+      ${lg([['#dfe4ea', '전체 로트 범위(P10~P90)', 1], ['var(--s3)', '권장 범위(골든 로트 P10~P90)', 1], ['#1d232a', '최근 7일 평균', 1]])}
+      <table class="t" style="margin-top:4px"><thead><tr><th>신호</th><th>원천 · 태그</th><th style="width:34%">분포</th><th class="n">권장 범위</th><th class="n">권장 설정(중앙값)</th><th class="n">최근 7일 평균</th><th>판정</th></tr></thead><tbody>
+      ${G.rows.map(r => { const sc = v => (v - r.min) / ((r.max - r.min) || 1) * 100; return `<tr><td>${esc(r.f.label)}${KEYF.includes(r.f.id) ? ' <span class="src">핵심</span>' : ''}${r.f.ctrl ? '' : '<div class="muted" style="font-size:11px">원료 조건 · 운전 조정 불가</div>'}</td><td>${srcTag(r.f.src)}<div class="tag">${esc(r.f.tag)}</div></td>
+        <td><div class="rng"><div style="position:absolute;top:5px;height:6px;left:${sc(r.a10)}%;width:${sc(r.a90) - sc(r.a10)}%;background:#dfe4ea;border-radius:3px"></div><div style="position:absolute;top:3px;height:10px;left:${sc(r.g10)}%;width:${Math.max(1, sc(r.g90) - sc(r.g10))}%;background:var(--s3);opacity:.75;border-radius:3px"></div>${r.rec == null ? '' : `<div style="position:absolute;top:0;height:16px;width:2px;left:calc(${sc(r.rec)}% - 1px);background:#1d232a"></div>`}</div>
+          <div class="muted num" style="font-size:10.5px;display:flex;justify-content:space-between"><span>${fmt(r.min, r.f.d)}</span><span>${fmt(r.max, r.f.d)}</span></div></td>
+        <td class="n">${fmt(r.g10, r.f.d)} ~ ${fmt(r.g90, r.f.d)} ${r.f.unit}</td><td class="n"><b>${fmt(r.gmed, r.f.d)}</b> ${r.f.unit}</td><td class="n">${r.rec == null ? '—' : fmt(r.rec, r.f.d) + ' ' + r.f.unit}<div class="muted" style="font-size:11px">${r.recN}로트</div></td><td>${badge(r.st, r.st === 'warn' ? '권장 범위 밖' : r.st === 'none' ? '최근 생산 없음' : '범위 안')}</td></tr>`; }).join('')}
+      </tbody></table>
+      <div style="padding:0 12px">${how('초록 막대(권장 범위)가 회색 막대(전체 로트)보다 좁고 한쪽에 치우쳐 있으면 그 신호를 관리하면 효과가 큽니다. 검은 세로선(최근 7일 평균)이 초록 막대 밖이면 지금 운전이 최적 조건에서 벗어나 있습니다.')}</div>
+      <div class="pb note">권장 범위는 과거 로트에서 나온 통계적 범위이며 설비 설계 한계와 다를 수 있습니다. 공정 기술 담당자가 확인한 뒤 DCS 설정이나 작업 표준에 반영합니다. 온도 조건은 제품 공통으로 보고, 라인 속도는 제품 기준 속도(${PKEYS.map(k => `${k} ${PROD[k].spd}`).join(' · ')} m/min) 대비 차이로 봅니다. 분포 막대와 최근 7일은 선택한 제품의 로트입니다.</div></section>
+    <div class="grid g2">
+      <section class="pnl"><h3>권장 범위 안·밖 로트 비교 <small>불량률 × 원단위</small></h3>${lg([['var(--s3)', '핵심 4개 모두 범위 안'], ['#aab3be', '하나 이상 범위 밖']])}<div class="ch" id="gsc" style="height:260px"></div></section>
+      <section class="pnl"><h3>골든 로트 <small>불량률 낮은 순</small></h3><div class="scroll" style="max-height:300px"><table class="t"><thead><tr><th>로트</th><th>시작</th><th class="n">불량률</th><th class="n">원단위</th><th class="n">리턴 온도</th><th class="n">냉각롤</th></tr></thead><tbody>
+        ${G.G.slice().sort((a, b) => a.defect - b.defect).map(l => `<tr class="click" data-click="lot:${l.i}"><td>${l.id}</td><td class="num">${mdhm(l.t0)}</td><td class="n">${fmt(l.defect, 2)}%</td><td class="n">${fmt(l.sec, 0)}</td><td class="n">${fmt(l.crRet, 1)}</td><td class="n">${fmt(l.coolT, 1)}</td></tr>`).join('')}
+      </tbody></table></div></section>
+    </div>`;
+  $('gp').onclick = e => { const k = e.target.dataset.k; if (k) { UI.gprod = k; render(); } };
+  chart($('gsc'), { h: 260, xlabel: '불량률(%)', ylabel: '원단위(kWh/t)', series: [{ type: 'scatter', data: G.L.map(l => { const i = G.inR(l); return { x: l.defect, y: l.sec, c: i ? 'var(--s3)' : '#aab3be', op: i ? 0.85 : 0.6, tip: `${l.id}\n불량률 ${fmt(l.defect, 2)}% · 원단위 ${fmt(l.sec, 0)}\n${i ? '권장 범위 안' : '범위 밖: ' + KEYF.filter(k => l[k] < G.RM[k].g10 || l[k] > G.RM[k].g90).map(k => FM[k].label).join(', ')}`, click: 'lot:' + l.i }; }) }], xf: v => fmt(v, 1) });
+}
+
+/* ---- 8.5 Energy ---- */
+function vEnergy(el) {
+  const xs = DAY.map(D => D.kg / 1000), ys = DAY.map(D => D.kwh / 1000), co = ols(xs.map(v => [v]), ys), res = ys.map((y, i) => y - (co[0] + co[1] * xs[i])), rs = sdev(res);
+  const flagged = DAY.filter((D, i) => res[i] > 1.2 * rs);
+  if (UI.energyDay == null) UI.energyDay = DAY.reduce((a, b) => b.peak > a.peak ? b : a).d;
+  const D = DAY[UI.energyDay], peakAll = DAY.reduce((a, b) => b.peak > a.peak ? b : a);
+  const tou = { L: 0, M: 0, P: 0 }, touC = { L: 0, M: 0, P: 0 }, idleT = { L: 0, M: 0, P: 0 }; DAY.forEach(d => { for (const k in tou) { tou[k] += d.tou[k]; touC[k] += d.touCost[k]; } });
+  for (let k = 0; k < NMIN; k++) if (ST[k] <= 0) idleT[TOU[k]] += PW[k] / 60;
+  el.innerHTML = vh('에너지 분석', 'EMS 전력을 MES 생산량·비가동, Historian 운전 상태와 맞대어 원단위·기준선·대기 전력·최대수요를 봅니다') +
+    `<div class="grid g5">
+      ${kpi('전력량(30일)', fmt(ALL.kwh / 1000, 1) + ' MWh', `평균 ${fmt(ALL.kwh / DAYS / 1000, 1)} MWh/일`, 'EMS')}
+      ${kpi('전력 비용(30일)', won(ALL.cost), `평균 단가 ${fmt(AVG_PRICE, 1)}원/kWh (시간대 가중)`, 'EMS')}
+      ${kpi('에너지 원단위', fmt(ALL.sec, 0) + ' kWh/t', `생산량 ${fmt(ALL.kg / 1000, 0)} t`, 'EMS÷MES')}
+      ${kpi('최대수요(15분)', fmt(peakAll.peak, 0) + ' kW', `${mdhm(peakAll.peakAt)} · 재가동 직후`, 'EMS')}
+      ${kpi('비가동 중 전력 비용', won(ALL.idleCost), `${fmt(ALL.idleCost / ALL.cost * 100, 1)}% · 라인이 멈춘 동안 쓴 전력`, 'EMS·MES')}
+    </div>
+    <div class="grid g2">
+      <section class="pnl"><h3>생산량–전력량 기준선 <small>일별 · 기준선 = ${fmt(co[0], 1)} MWh + ${fmt(co[1], 3)} MWh/t × 생산량 (ISO 50006 방식의 회귀 기준선)</small></h3>
+        ${lg([['var(--s1)', '일별 실적'], ['var(--warnfill)', '기준선보다 많이 쓴 날(◆)'], ['#5a6573', '기준선']])}<div class="ch" id="ebl" style="height:250px"></div><div style="padding:0 12px">${how('점선은 생산량에 맞는 적정 사용량입니다. 점선보다 위에 있는 날(◆)은 생산과 무관한 낭비가 있었던 날입니다. 아래 표에서 그날의 정지 사유를 확인합니다.')}</div>
+        <table class="t"><thead><tr><th>기준선 초과일</th><th class="n">실적</th><th class="n">기준선 대비</th><th class="n">비가동</th><th>주요 정지 사유</th></tr></thead><tbody>
+        ${flagged.map(d => { const i = d.d, top = Object.entries(d.stopBy).sort((a, b) => b[1] - a[1])[0]; return `<tr class="click" data-click="day:${i}"><td>${md(d.t)}</td><td class="n">${fmt(ys[i], 1)} MWh</td><td class="n">${sgn(res[i], 1)} MWh</td><td class="n">${fmt(d.stopMin / 60, 1)} h</td><td>${top ? `${top[0]} ${fmt(top[1] / 60, 1)} h` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">없음</td></tr>'}
+        </tbody></table></section>
+      <section class="pnl"><h3>계통별 전력량 <small>일별 MWh · EMS 계측 5개 계통</small></h3>${lg(COMP.map(([k, n]) => [COMP_COLOR[k], n, 1]))}<div class="ch" id="ecomp" style="height:250px"></div>
+        <table class="t"><thead><tr><th>요금 시간대</th><th class="n">전력량</th><th class="n">비중</th><th class="n">비용</th><th class="n">그중 비가동</th></tr></thead><tbody>
+        ${['L', 'M', 'P'].map(k => `<tr><td>${TOU_NAME[k]} <span class="muted">(${PRICE[k]}원/kWh)</span></td><td class="n">${fmt(tou[k] / 1000, 1)} MWh</td><td class="n">${fmt(tou[k] / ALL.kwh * 100, 1)}%</td><td class="n">${won(touC[k])}</td><td class="n">${fmt(idleT[k] / 1000, 1)} MWh</td></tr>`).join('')}
+        </tbody></table></section>
+    </div>
+    <section class="pnl"><h3>15분 수요 전력 <small>막대를 누르거나 날짜를 고르세요 · 진한 회색 띠: 최대부하 시간대 · 옅은 띠: 경부하</small><span class="sp"></span>
+      <select id="eday">${DAY.map(d => `<option value="${d.d}" ${d.d === UI.energyDay ? 'selected' : ''}>${md(d.t)} · 최대 ${fmt(d.peak, 0)} kW</option>`).join('')}</select></h3>
+      ${lg([['var(--s5)', '운전 중'], ['var(--s2)', '정지 후 재가동 15분(롤 승온 + 반바리 기동 겹침)', 1], ['#c3cad3', '라인 정지 중', 1]])}<div class="ch" id="eq15" style="height:240px"></div><div style="padding:0 12px">${how('주황 막대(재가동 직후)가 하루 최대값을 만들면 기동 순서를 바꿔 기본요금을 줄일 수 있습니다. 옅은 회색 막대(정지 중)가 높으면 멈춰 있는 동안 전력이 새고 있습니다.')}</div>
+      <div class="pb note">${md(D.t)} 최대 ${fmt(D.peak, 0)} kW(${hm(D.peakAt)}) · 전력량 ${fmt(D.kwh / 1000, 1)} MWh · 비가동 ${fmt(D.stopMin / 60, 1)} h (${Object.entries(D.stopBy).map(([r, m]) => `${r} ${m}분`).join(', ') || '없음'})</div></section>`;
+  const cats = DAY.map(d => md(d.t));
+  chart($('ebl'), { h: 250, xlabel: '생산량(t)', ylabel: '전력량(MWh)', series: [
+    { type: 'line', color: '#5a6573', dash: '5 4', w: 1.4, data: [Math.min(...xs), Math.max(...xs)].map(x => ({ x, y: co[0] + co[1] * x })) },
+    { type: 'scatter', data: DAY.map((d, i) => ({ x: xs[i], y: ys[i], c: res[i] > 1.2 * rs ? 'var(--warnfill)' : 'var(--s1)', shape: res[i] > 1.2 * rs ? 'diamond' : null, r: 4, tip: `${cats[i]}\n생산 ${fmt(xs[i], 1)} t · 전력 ${fmt(ys[i], 1)} MWh\n기준선 대비 ${sgn(res[i], 2)} MWh\n비가동 ${fmt(d.stopMin / 60, 1)} h`, click: 'day:' + i })) }], xf: v => fmt(v, 0), yf: v => fmt(v, 0) });
+  chart($('ecomp'), { cats, h: 250, stack: true, series: COMP.map(([k, n]) => ({ name: n, color: COMP_COLOR[k], data: DAY.map(d => d.comp[k] / 1000), tip: i => `${cats[i]} ${n}\n${fmt(DAY[i].comp[k] / 1000, 2)} MWh` })), yf: v => fmt(v, 0) });
+  const b0 = UI.energyDay * 96, q = Array.from({ length: 96 }, (_, j) => Q15[b0 + j]), qc = Array.from({ length: 96 }, (_, j) => { const b = b0 + j, k = b * 15; return Q15S[b] ? 'var(--s2)' : ST[k + 7] <= 0 ? '#c3cad3' : 'var(--s5)'; });
+  const qcats = q.map((_, j) => hm(T0 + (b0 + j) * 15 * MIN)), bands = [];
+  for (let j = 0; j < 96; j++) { const tt = touOf(T0 + (b0 + j) * 15 * MIN); if (tt !== 'M') bands.push({ x0: j, x1: j + 1, fill: tt === 'P' ? '#e3e8ee' : '#f3f5f8' }); }
+  chart($('eq15'), { cats: qcats, h: 240, catW: 52, bands, series: [{ type: 'bar', color: i => qc[i], data: q, tip: i => `${qcats[i]} ${TOU_NAME[touOf(T0 + (b0 + i) * 15 * MIN)]}\n${fmt(q[i], 0)} kW${Q15S[b0 + i] ? '\n재가동 직후' : ''}` }], yIncl: [0], ylabel: 'kW' });
+  $('eday').onchange = e => { UI.energyDay = +e.target.value; render(); };
+}
+
+/* ---- 8.6 Equipment efficiency (OEE losses) ---- */
+function vOee(el) {
+  const A = ALL, cal = NMIN / 60, plannedOff = cal - A.planned / 60, stopH = {}, cnt = {};
+  STOPS.forEach(s => { stopH[s.reason] = (stopH[s.reason] || 0) + (s.m1 - s.m0) / 60; cnt[s.reason] = (cnt[s.reason] || 0) + 1; });
+  const microH = A.micro / 60, runH = A.run / 60, speedLoss = runH * (1 - A.perf), qualLoss = runH * A.perf * (1 - A.qual), good = runH - speedLoss - qualLoss, microN = sum(LOTS.map(l => l.micro));
+  const loss = [['달력 시간', cal, '#c3cad3'], ['계획 정비 (제외)', plannedOff, '#dfe4ea'], ...['규격 교체', '원료 대기', '설비 고장', '품질 조정'].map(r => [`정지: ${r}`, stopH[r] || 0, 'var(--s2)']), ['짧은 정지 (Historian 검출)', microH, 'var(--s6)'], ['속도 손실', speedLoss, 'var(--s4)'], ['품질 손실', qualLoss, 'var(--s1)'], ['양품 생산 시간', good, 'var(--s3)']];
+  const par = [...['규격 교체', '원료 대기', '설비 고장', '품질 조정'].map(r => [r, stopH[r] || 0, cnt[r] || 0, 'MES']), ['짧은 정지(1~4분)', microH, microN, 'Historian']].sort((a, b) => b[1] - a[1]);
+  const sh = ['A', 'B', 'C'].map(s => { const L = LOTS.filter(l => l.shift === s); return { s, n: L.length, def: sum(L.map(l => l.defKg)) / sum(L.map(l => l.kg)) * 100, mix: mean(L.map(l => l.mixTime)), kb: mean(L.map(l => l.kwhBatch)), micro: mean(L.map(l => l.micro)), sp: mean(L.map(l => l.speedDev)), bub: mean(L.map(l => l.pBub)) }; });
+  el.innerHTML = vh('설비 효율', 'MES 비가동 이력에 Historian 속도 신호와 QMS 불량을 더해 OEE 손실을 시간으로 나눕니다') +
+    `<div class="grid g4">${kpi('OEE(30일)', fmt(A.oee * 100, 1) + '%', '가동률 × 성능 × 품질', 'MES·Historian·QMS')}${kpi('가동률', fmt(A.avail * 100, 1) + '%', `계획 시간 ${fmt(A.planned / 60, 0)} h 중 운전 ${fmt(runH, 0)} h`, 'MES·Historian')}${kpi('성능', fmt(A.perf * 100, 1) + '%', '실제 속도 ÷ 설계 최고 속도(제품 기준 +2 m/min)', 'Historian')}${kpi('품질', fmt(A.qual * 100, 2) + '%', '양품 중량 ÷ 생산 중량', 'QMS')}</div>
+    <div class="grid g2">
+      <section class="pnl"><h3>OEE 손실 구조 <small>30일 · 시간(h)</small></h3><div class="pb">
+        ${loss.map(([n, h, c]) => `<div style="display:grid;grid-template-columns:200px 1fr 70px;gap:8px;align-items:center;padding:3px 0"><span>${n}</span><div style="background:#f3f5f7;height:14px;border-radius:3px;overflow:hidden"><div style="height:100%;width:${h / cal * 100}%;background:${c}"></div></div><span class="num" style="text-align:right">${fmt(h, 1)} h</span></div>`).join('')}
+        <div class="note" style="margin-top:8px">속도를 높이면 성능은 오르지만 두께 불량과 짧은 정지가 함께 늘어납니다(품질 요인 분석 참조). 짧은 정지는 MES에 기록되지 않아 기존 OEE 보고에서는 "속도 손실"이나 "원인 불명"으로 섞입니다. Historian 속도 신호로 따로 떼어 내야 개선 대상이 보입니다.</div></div></section>
+      <section class="pnl"><h3>정지 원인 파레토 <small>시간 기준</small></h3><div class="ch" id="opar" style="height:230px"></div>
+        <table class="t"><thead><tr><th>원인</th><th>원천</th><th class="n">횟수</th><th class="n">시간</th><th class="n">회당</th></tr></thead><tbody>
+        ${par.map(([r, h, n, s]) => `<tr><td>${r}</td><td>${srcTag(s)}${s === 'Historian' ? ' ' + badge('info', 'MES 미기록') : ''}</td><td class="n">${fmt(n)}</td><td class="n">${fmt(h, 1)} h</td><td class="n">${fmt(h * 60 / Math.max(1, n), 0)}분</td></tr>`).join('')}
+        </tbody></table></section>
+    </div>
+    <div class="grid g2">
+      <section class="pnl"><h3>일별 OEE <small>점선: 11/19 냉각롤 조건 변경</small></h3>${lg([['var(--s3)', 'OEE'], ['var(--s5)', '가동률'], ['var(--s1)', '품질']])}<div class="ch" id="oday" style="height:230px"></div></section>
+      <section class="pnl"><h3>작업 조 비교 <small>로트 시작 시각 기준</small></h3>
+        <table class="t"><thead><tr><th>조</th><th class="n">로트</th><th class="n">불량률</th><th class="n">기포 불량</th><th class="n">혼련 시간</th><th class="n">배치당 전력</th><th class="n">짧은 정지/로트</th><th class="n">속도(기준 대비)</th></tr></thead><tbody>
+        ${sh.map(x => `<tr><td>${SHIFT_NAME[x.s]}</td><td class="n">${x.n}</td><td class="n">${fmt(x.def, 2)}%</td><td class="n">${fmt(x.bub, 2)}%</td><td class="n">${x.s === 'C' ? '<b>' : ''}${fmt(x.mix, 0)}초${x.s === 'C' ? '</b>' : ''}</td><td class="n">${fmt(x.kb, 2)} kWh</td><td class="n">${fmt(x.micro, 2)}</td><td class="n">${sgn(x.sp, 2)}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="pb note">야간 조는 혼련 시간이 길고 배치당 전력이 높지만 기포 불량은 낮아지지 않았습니다(개선 제안 R7). 반바리 배치당 전력은 기간 내내 오르고 있습니다(R8).</div>
+        <div class="ch" id="okb" style="height:150px"></div></section>
+    </div>`;
+  chart($('opar'), { cats: par.map(p => p[0]), h: 230, catW: 80, series: [{ type: 'bar', color: i => par[i][3] === 'Historian' ? 'var(--s6)' : 'var(--s2)', data: par.map(p => p[1]), tip: i => `${par[i][0]}\n${fmt(par[i][1], 1)} h · ${par[i][2]}회` }], yIncl: [0], ylabel: 'h' });
+  const cats = DAY.map(d => md(d.t));
+  chart($('oday'), { cats, h: 230, series: [{ type: 'line', color: 'var(--s3)', data: DAY.map(d => d.oee * 100), dots: true, tip: i => `${cats[i]} OEE ${fmt(DAY[i].oee * 100, 1)}%` }, { type: 'line', color: 'var(--s5)', data: DAY.map(d => d.avail * 100), w: 1.3, tip: i => `${cats[i]} 가동률 ${fmt(DAY[i].avail * 100, 1)}%` }, { type: 'line', color: 'var(--s1)', data: DAY.map(d => d.qual * 100), w: 1.3, tip: i => `${cats[i]} 품질 ${fmt(DAY[i].qual * 100, 2)}%` }], vl: [{ x: ADOPT_D }], yf: v => fmt(v, 0) });
+  const kb = DAY.map(d => { const L = LOTS.filter(l => l.day === d.d); return L.length ? mean(L.map(l => l.kwhBatch)) : null; });
+  chart($('okb'), { cats, h: 150, ylabel: '반바리 배치당 전력(kWh, EMS)', series: [{ type: 'line', color: 'var(--s1)', data: kb, dots: true, tip: i => `${cats[i]} ${fmt(kb[i], 2)} kWh/배치` }], yf: v => fmt(v, 0) });
+}
+
+/* ---- 8.7 Recommendations ---- */
+/* a recommendation can be opened as a guided task that starts at the "verify cause" step */
+const REC_TASK = {
+  R1: { type: 'quality', step: 3, data: { defType: 'pThk', prod: 'all', cands: ['crRet'] } },
+  R2: { type: 'quality', step: 3, data: { defType: 'pBub', prod: 'all', cands: ['moisture'] } },
+  R3: { type: 'quality', step: 3, data: { defType: 'pSurf', prod: 'all', cands: ['coolT'] } },
+  R4: { type: 'energy', step: 3, data: { wastes: ['idle'] } },
+  R5: { type: 'energy', step: 3, data: { wastes: ['peak'] } },
+};
+function vRecs(el) {
+  const cats = ['전체', '품질', '효율', '에너지', '설비'], list = RECS.filter(r => UI.recCat === '전체' || r.cat === UI.recCat);
+  const open = RECS.filter(r => !['기각', '효과 확인'].includes(recStatus(r)));
+  el.innerHTML = vh('개선 제안', `분석 결과를 근거·신뢰도·예상 효과와 함께 제안합니다. 사람이 채택·보류·기각하고, 채택한 제안은 적용 후 효과를 다시 잽니다 · ${ENGINE}`,
+    `<div class="seg" id="rc">${cats.map(c => `<button class="${UI.recCat === c ? 'on' : ''}" data-c="${c}">${c} ${c === '전체' ? RECS.length : RECS.filter(r => r.cat === c).length}</button>`).join('')}</div>`) +
+    `<div class="grid g4">${kpi('미결 제안', open.length + '건', '신규·검토·채택·실행 중', '')}${kpi('미결 제안 월 효과(추정)', won(sum(open.map(r => r.benefit))), '가정이 들어간 상한 추정', '')}${kpi('효과 확인 중', RECS.filter(r => recStatus(r) === '효과 확인').length + '건', '적용 전후 비교', '')}${kpi('확인된 월 효과', won(sum(RECS.filter(r => recStatus(r) === '효과 확인').map(r => r.benefit))), '적용 후 실측 기준(R3)', '')}</div>` +
+    list.map(r => {
+      const st = recStatus(r), steps = ['신규', '검토', '채택', '실행', '효과 확인'];
+      return `<div class="rec"><div class="main">
+        <div class="meta"><b class="muted">${r.id}</b>${srcTag(r.cat)}${r.src.map(s => `<span class="src">${s}</span>`).join('')}<span class="muted" style="font-size:11.5px">신뢰도 ${r.conf}</span></div>
+        <h4>${esc(r.title)}</h4><div>${esc(r.finding)}</div>
+        <div class="ev">${r.ev.map(([k, v]) => `<div><small>${esc(k)}</small><b class="num">${esc(v)}</b></div>`).join('')}</div>
+        ${r.mv || r.trend ? `<div class="ch" id="rc-${r.id}" style="height:150px;max-width:640px"></div>` : ''}
+        <div class="act"><b>권장 조치</b>${esc(r.action)}</div></div>
+        <div class="side"><div><small class="muted">예상 효과(월, 시연용 추정)</small><div class="big num">${won(r.benefit)}</div><div class="note" style="font-size:11.5px">${esc(r.bnote)}</div></div>
+          <div class="flow">${(st === '기각' || st === '보류' ? [st] : steps).map(s => `<span class="${s === st ? 'on' : ''}">${s}</span>`).join(' › ')}</div>
+          <div class="btns">${st === '효과 확인' ? '' : `<button class="btn sm pri" data-act="채택" data-id="${r.id}">채택</button><button class="btn sm" data-act="보류" data-id="${r.id}">보류</button><button class="btn sm" data-act="기각" data-id="${r.id}">기각</button>`}${st !== r.preset && st !== '신규' ? `<button class="btn sm" data-act="reset" data-id="${r.id}">되돌리기</button>` : ''}</div>
+          ${REC_ST[r.id] ? `<div class="muted" style="font-size:11px">${esc(REC_ST[r.id].st)} · ${esc(REC_ST[r.id].at)}</div>` : ''}
+          <div class="btns" style="margin-top:auto">${REC_TASK[r.id] ? `<button class="btn sm pri" data-task-from="${r.id}">과제로 검토하기</button>` : ''}<button class="btn sm" data-link="${r.id}">근거 화면 보기</button></div></div></div>`;
+    }).join('');
+  $('rc').onclick = e => { const c = e.target.closest('[data-c]'); if (c) { UI.recCat = c.dataset.c; render(); } };
+  el.onclick = e => {
+    const a = e.target.closest('[data-act]'); if (a) { if (a.dataset.act === 'reset') delete REC_ST[a.dataset.id]; else setRecStatus(a.dataset.id, a.dataset.act); try { localStorage.setItem(LSKEY, JSON.stringify(REC_ST)); } catch { /* ignore */ } renderNav(); render(); return; }
+    const tf = e.target.closest('[data-task-from]')?.dataset.taskFrom; if (tf) { const m = REC_TASK[tf], r = RECS.find(x => x.id === tf); return openTask(newTask(m.type, { ...m, title: `${tf} 검토: ${r.title.slice(0, 28)}…` }).id); }
+    const k = e.target.closest('[data-link]'); if (k) { const r = RECS.find(x => x.id === k.dataset.link), L = r.link; setView(L.v, L.v === 'factor' ? { ftarget: L.target, ffeat: L.feat, fprod: 'all' } : {}); }
+  };
+  list.forEach(r => {
+    if (r.mv) chart($('rc-' + r.id), { cats: ['표면 흠(%) 적용 전', '표면 흠(%) 적용 후'], h: 150, catW: 120, m: { l: 40 }, series: [{ type: 'bar', color: i => i ? 'var(--s3)' : '#aab3be', data: [r.mv.sb, r.mv.sa], tip: i => `${i ? '적용 후' : '적용 전 14일'} 표면 흠 ${fmt(i ? r.mv.sa : r.mv.sb, 2)}%` }], yIncl: [0], yf: v => fmt(v, 1) });
+    if (r.trend) { const c = DAY.map(d => md(d.t)), kb = DAY.map(d => { const L = LOTS.filter(l => l.day === d.d); return L.length ? mean(L.map(l => l.kwhBatch)) : null; }); chart($('rc-' + r.id), { cats: c, h: 150, ylabel: '배치당 전력(kWh, 일평균)', series: [{ type: 'line', color: 'var(--s1)', data: kb, dots: true, tip: i => `${c[i]} ${fmt(kb[i], 2)} kWh` }], yf: v => fmt(v, 0) }); }
+  });
+}
+
+/* ---- 8.8 Feature definition (draft) ---- */
+function vSpec(el) {
+  const TR = [
+    ['데이터 맥락화(컨텍스트)', '시계열 신호를 설비 계층·작업지시·로트·검사 결과와 이어 붙인 산업 데이터 모델(지식 그래프)이 분석의 출발점이 되었습니다. Verdantix 2025 평가에서 Cognite·Seeq의 강점으로 꼽힌 부분이며, AVEVA PI의 자산 모델(AF)도 같은 역할을 합니다.'],
+    ['셀프 서비스 시계열 분석', '현장 엔지니어가 코딩 없이 "조건이 맞는 구간"을 잘라 비교·검색합니다. Seeq(캡슐), TrendMiner가 대표적이며 Verdantix는 TrendMiner를 산업 분석 선도 공급자로 분류합니다.'],
+    ['골든 배치 · 최적 운전 조건', '좋았던 로트의 조건 프로파일을 만들고 실시간으로 이탈을 봅니다. Seeq, Rockwell, TwinThread(Perfect Batch) 등이 제공합니다. 다만 센서·데이터 기반이 부족하면 시간과 비용이 커진다는 지적도 있습니다.'],
+    ['다변량 원인 분석 · 예측 품질', '공정·원료·작업 데이터를 함께 넣어 불량 요인을 줄 세우고, 로트 결과를 미리 예측합니다. Sight Machine 등 제조 분석 플랫폼과, 다중 에이전트로 원인 분석을 자동화하는 연구(CausalPulse, 2026)가 나오고 있습니다.'],
+    ['에너지 성과(EnPI) 관리', 'ISO 50001/50006 방식으로 생산량 기준선을 세우고 원단위·대기 전력·요금 시간대를 생산 데이터와 함께 봅니다. IEA는 AI 기반 공정 최적화의 산업 에너지 절감 잠재력이 크다고 봅니다.'],
+    ['생성형 AI 코파일럿 · 에이전트', 'Siemens Industrial Copilot(TIA Portal·NX·Senseye 기반), Rockwell 유지보수 코파일럿(2025년 10월 싱가포르 공장부터 사용), Cognite의 AI 에이전트 등. Verdantix는 "코파일럿은 현실, 완전 자동 에이전트는 아직 로드맵"으로 평가합니다.'],
+  ];
+  const F = [
+    ['F01', '통합 현황', '네 시스템을 연결한 교차 지표(OEE·불량률·원단위·불량 손실)와 미결 개선 기회 금액, 현재 운전 조건의 최적 범위 이탈', 'H·M·Q·E', '데이터 맥락화', 1, 'overview', '경영·공장장이 "어디서 돈이 새는지"를 한 화면에서 봄'],
+    ['F02', '로트 추적(골든 스레드)', '로트 하나의 공정 신호·작업 실적·검사·전력을 같은 시간축에 놓고 최적 조건 대비 이탈을 자동 해석', 'H·M·Q·E', '데이터 맥락화', 1, 'trace', '불량 로트 원인 조사 시간을 줄임(여러 시스템을 따로 열지 않음)'],
+    ['F03', '품질 요인 분석', '로트 단위로 공정·원료·작업 조건과 불량 유형의 관련성을 영향도(비선형 포함)로 줄 세우고 위험 구간 제시', 'H·Q·M', '다변량 원인 분석', 1, 'factor', '경험에 의존하던 불량 원인 추정을 데이터로 좁힘'],
+    ['F04', '최적 운전 조건', '불량·원단위가 모두 좋았던 골든 로트에서 신호별 권장 범위·설정값을 도출하고 최근 운전과 비교', 'H·Q·E', '골든 배치', 1, 'golden', '숙련자 노하우를 표준 조건으로 남김(인력 교체 대비)'],
+    ['F05', '에너지 분석', '생산량 기준선, 계통별 전력, 비가동 중 전력, 15분 최대수요와 요금 시간대', 'E·M·H', '에너지 성과 관리', 1, 'energy', '생산과 무관하게 새는 전력(대기·피크)을 금액으로 보임'],
+    ['F06', '설비 효율 손실 분석', 'OEE 손실을 시간으로 분해, Historian으로 MES 미기록 짧은 정지 검출, 작업 조 비교', 'M·H·Q', '셀프 서비스 분석', 1, 'oee', '기존 보고에 묻힌 손실(짧은 정지)을 드러냄'],
+    ['F07', '개선 제안 관리', '분석 결과를 근거·신뢰도·예상 효과와 함께 제안, 채택·보류·기각, 적용 전후 효과 검증', '전체', '처방·효과 검증', 1, 'recs', '모니터링에서 실행으로 넘어가는 고리, 효과를 금액으로 확인'],
+    ['F08', '목적별 개선 과제', '품질 개선(QC 스토리)·골든 배치·에너지 절감(ISO 50001)을 7단계로 안내. 단계마다 질문·보는 법·판단 기준·흔한 실수, 추천값 미리 선택, 기준을 채워야 다음 단계로', '전체', '분석 역량 보완', 1, 'home', '분석에 서툰 사람도 같은 순서로 문제를 풀고, 사람이 바뀌어도 분석 품질이 유지됨'],
+    ['F09', '분석 노트 · 개선 보고서 · 연습 과제', '단계별 결정이 자동으로 쌓여 한 장짜리 개선 보고서(PDF)가 됨. 샘플 데이터의 문제를 연습 문제와 피드백으로 풀어 보는 튜토리얼', '전체', '분석 역량 보완', 1, 'home', '분석과 보고서 작성의 이중 작업 제거, 신규 인력 교육과 시연에 함께 사용'],
+    ['F10', '예측 품질(가상 계측)', '운전 중 공정 조건으로 로트 불량률을 미리 예측하고 기준을 넘을 때 조정 값을 안내', 'H·Q', '예측 품질', 2, null, '불량이 나온 뒤가 아니라 나오기 전에 조치'],
+    ['F11', '예지 보전', '배치당 전력·온도 응답 등 간접 지표로 설비 이상 징후를 감시하고 정비 시점 제안', 'E·H·M', 'APM·예지 보전', 2, null, '돌발 고장 감소, 계획 정비에 점검 항목 반영'],
+    ['F12', 'AI 도우미(자연어 질의)', '"어제 두께 불량이 왜 늘었나"에 분석 도구를 골라 답함. 숫자는 도구 결과만 쓰고 근거 화면으로 연결. 사내 설치형 모델', '전체', '생성형 AI 코파일럿', 2, null, '분석 화면을 모르는 사람도 결과를 활용'],
+    ['F13', '요금·탄소 관리', '시간대별 요금과 탄소 배출 원단위(전력 간접 배출)를 제품·로트별로 산출', 'E·M', '에너지 성과 관리', 2, null, '원가와 탄소 보고를 같은 데이터로'],
+    ['F14', '생산 계획 연동 최적화', '규격 교체·승온 작업을 최대부하 시간 밖으로 배치하는 일정 추천', 'M·E', '처방 분석', 3, null, '피크·요금 절감을 계획 단계에서 반영'],
+    ['F15', '설정값 추천 폐루프', '권장 설정을 사람 승인 후 DCS 설정에 반영(안전 승인 필수)', 'H', '폐루프 최적화', 3, null, '추천 → 적용 → 검증 주기를 짧게'],
+    ['F16', '다공장 벤치마킹', '같은 공정을 가진 라인·공장 간 원단위·불량·조건 비교', '전체', '데이터 맥락화', 3, null, '가장 잘하는 라인의 조건을 확산'],
+  ];
+  el.innerHTML = vh('기능 정의(시안)', 'Historian·MES·QMS·EMS가 이미 있다는 전제에서, 그 위에 올릴 분석·개선 기능을 최근 동향 기준으로 골랐습니다') +
+    `<section class="pnl" style="margin-bottom:12px"><h3>구성 <small>네 시스템은 그대로 두고 분석 계층만 추가</small></h3>
+      <div class="arch">
+        <div class="col"><div class="box"><b>Historian</b>설비 센서·DCS 태그 시계열 (온도·속도·혼련 시간)</div><div class="box"><b>MES</b>작업지시·로트 실적·비가동 사유</div><div class="box"><b>QMS</b>로트 검사·불량 유형·원료 수입검사</div><div class="box"><b>EMS</b>계통별 전력·요금 시간대·최대수요</div></div>
+        <div class="ar">→</div>
+        <div class="col"><div class="box" style="flex:1"><b>① 맥락 연결</b>로트 번호 · 시간 구간 · 설비 ID로 네 시스템을 잇는 공통 모델<br><span class="muted">로트 = MES 시작~종료 시각 → Historian 구간 집계, EMS 구간 적산, QMS 로트 검사</span></div><div class="box"><b>② 분석용 로트 표</b>로트당 한 줄: 조건 평균·불량·전력·정지</div></div>
+        <div class="ar">→</div>
+        <div class="col"><div class="box"><b>③ 분석 엔진</b>요인 순위 · 골든 로트 · 기준선 회귀 · 이상 검출 · 효과 금액</div><div class="box"><b>④ 개선 제안</b>근거 · 신뢰도 · 예상 효과 · 권장 조치</div><div class="box"><b>⑤ AI 도우미 (2차)</b>자연어 질문 → 분석 도구 호출 → 근거와 함께 답</div></div>
+        <div class="ar">→</div>
+        <div class="col"><div class="box" style="flex:1"><b>⑥ 사람의 결정</b>채택 · 보류 · 기각<br>작업 표준·DCS 설정·QMS 기준 반영</div><div class="box"><b>⑦ 효과 검증</b>적용 전후 같은 지표로 재측정 → 다음 제안의 근거</div></div>
+      </div></section>
+    <section class="pnl" style="margin-bottom:12px"><h3>최근 동향 <small>2025~2026 공개 자료 기준</small></h3><div class="grid g3 pb" style="margin:0">${TR.map(([h, p]) => `<div class="trend"><h4>${h}</h4><p>${p}</p></div>`).join('')}</div>
+      <div class="pb note" style="padding-top:0"><b>시장 위치:</b> 솔루션별 점유율 수치는 유료 보고서에만 있어 확인하지 못했습니다. 대신 평가 기관 결과를 참고했습니다. Verdantix 산업 AI 분석 소프트웨어 평가(2025.9)는 19개사 중 ABB·Augury·AVEVA·C3 AI·Cognite·GE Vernova·IBM·Seeq·SymphonyAI 9개사를 리더로 꼽았습니다. MES는 Gartner 매직 쿼드런트 최신판(2023)에서 Siemens Opcenter가 리더였고, 2025·2026년은 순위가 없는 마켓 가이드로 나왔습니다. 2026년에는 Schneider Electric이 Cognite를 인수해 AVEVA와 통합할 예정이라는 분석이 있습니다.</div></section>
+    <section class="pnl" style="margin-bottom:12px"><h3>기능 목록과 우선순위 <small>1차 = 이 시안에 구현 · 데이터: H Historian · M MES · Q QMS · E EMS</small></h3>
+      <table class="t"><thead><tr><th>ID</th><th>기능</th><th>내용</th><th>데이터</th><th>근거 동향</th><th>단계</th><th>효용</th><th>시안</th></tr></thead><tbody>
+      ${F.map(([id, n, d, src, tr, p, v, u]) => `<tr><td class="nw">${id}</td><td class="nw"><b>${n}</b></td><td>${d}</td><td class="nw">${src}</td><td class="nw">${tr}</td><td class="nw pri${p}">${p}차</td><td>${u}</td><td class="nw">${v ? `<button class="btn sm" data-go="${v}">열기</button>` : '<span class="muted">—</span>'}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="pb note">선정 기준: ① 네 시스템을 합쳐야만 나오는 결과일 것(한 시스템으로 되는 것은 제외) ② 동향 자료에서 효과가 반복해서 언급된 기능 ③ 결과가 금액과 조치로 이어질 것 ④ 데이터가 이미 있다는 전제에서 바로 시작할 수 있을 것. 예측·생성형 AI는 1차 기능의 로트 표와 근거 체계가 쌓인 뒤 2차로 둡니다. F08·F09는 분석 화면만으로는 활용 방법이 직관적이지 않다는 검토 의견을 반영해 추가했습니다. 2차 AI 도우미(F12)는 같은 단계 틀 안에서 "지금 3단계입니다, 후보를 고르세요"처럼 안내하도록 설계합니다.</div></section>
+    <div class="grid g2">
+      <section class="pnl"><h3>이 시안의 가정과 한계</h3><div class="pb note"><ul style="margin:0;padding-left:18px">
+        <li>대상은 카렌다 라인(반바리 → 믹싱롤 → 워밍롤 → 카렌다 → 냉각롤 → 와인더)이며 태그 ID는 Historian 카렌다 DCS 화면의 것입니다.</li>
+        <li>로트·검사·전력은 고정 시드로 만든 샘플입니다. 불량·전력과 조건 사이의 관계를 미리 심어 두었고, 분석 엔진이 그것을 데이터에서 다시 찾는지 보는 시연입니다.</li>
+        <li>단가(불량 손실 ${fmt(LOSS_PRICE)}원/kg, 공헌이익 ${fmt(MARGIN)}원/kg, 전력 ${PRICE.L}/${PRICE.M}/${PRICE.P}원/kWh, 기본요금 ${fmt(DEMAND_PRICE)}원/kW)는 시연용 가상 값입니다.</li>
+        <li>효과 금액은 가정(회복률 등)이 들어간 상한 추정이며, 제안 카드마다 계산식을 적었습니다.</li>
+        <li>Historian을 연결하면 현재 운전 조건 점검과 로트 이력 대조에 실측값을 씁니다. MES·QMS·EMS 연결 방식은 각 시스템 API 확인 후 정합니다.</li>
+        <li>채택·기각 기록은 이 브라우저(localStorage)에만 저장됩니다.</li></ul></div></section>
+      <section class="pnl"><h3>참고 자료</h3><div class="pb note"><ul style="margin:0;padding-left:18px;line-height:1.8">
+        <li><a href="https://www.verdantix.com/insights/press-release/verdantix-green-quadrant-names-leading-industrial-ai-analytics-software-vendors--as-ai-boosts-efficiencies-and-fills-critical-skills-gaps-in-response-to-aging-workforces" target="_blank" rel="noopener">Verdantix Green Quadrant: Industrial AI Analytics Software (2025)</a></li>
+        <li><a href="https://www.verdantix.com/insights/blog/verdantix-industrial-ai-green-quadrant--vendors-seize-the-industrial-ai-opportunity" target="_blank" rel="noopener">Verdantix: Vendors Seize The Industrial AI Opportunity</a></li>
+        <li><a href="https://www.verdantix.com/insights/blog/schneider-electrics-cognite-acquisition-bolsters-aveva-s-industrial-data-and-ai-firepower" target="_blank" rel="noopener">Verdantix: Schneider Electric's Cognite Acquisition</a></li>
+        <li><a href="https://blogs.sw.siemens.com/opcenter/siemens-and-mendix-recognized-as-leaders-in-manufacturing-execution-systems-and-low-code-application-development/" target="_blank" rel="noopener">Siemens: Gartner MES Magic Quadrant 2023 Leader</a> · <a href="https://www.gartner.com/en/documents/6420807" target="_blank" rel="noopener">Gartner Market Guide for MES</a></li>
+        <li><a href="https://www.seeq.com/resources/press-releases/seeq-recognized-as-a-leader-in-2025-green-quadrant-for-industrial-ai-analytics/" target="_blank" rel="noopener">Seeq: 2025 Green Quadrant Leader</a> · <a href="https://engage.aveva.com/verdantix-ai-green-quadrant-2025.html" target="_blank" rel="noopener">AVEVA: 2025 Green Quadrant Leader</a></li>
+        <li><a href="https://www.rockwellautomation.com/en-gb/company/news/blogs/golden-batch-identifies-optimum-process-quality.html" target="_blank" rel="noopener">Rockwell: Golden Batch</a> · <a href="https://www.arcweb.com/blog/twinthread-introduces-perfect-batch-ai-driven-analytics-batch-production-optimization" target="_blank" rel="noopener">ARC: TwinThread Perfect Batch</a></li>
+        <li><a href="https://news.microsoft.com/source/features/digital-transformation/rockwell-automation-pairs-ai-with-decades-of-shop-floor-know-how-so-workers-can-solve-glitches-faster/" target="_blank" rel="noopener">Microsoft: Rockwell 유지보수 코파일럿</a> · <a href="https://www.arcweb.com/blog/deep-dive-category-factory-copilots-operating-machine-face-ot-engineering-process-control" target="_blank" rel="noopener">ARC: Factory Copilots</a></li>
+        <li><a href="https://ojs.aaai.org/index.php/AAAI/article/view/42381" target="_blank" rel="noopener">CausalPulse: Agentic Copilot for RCA (AAAI 2026)</a></li>
+        <li><a href="https://www.energy.gov/ISO50001" target="_blank" rel="noopener">US DOE: ISO 50001</a> · <a href="https://iea.org/commentaries/industrial-facilities-could-save-billions-by-implementing-energy-management" target="_blank" rel="noopener">IEA: Industrial energy management</a></li></ul></div></section>
+    </div>`;
+}
+
+/* =========================================================================
+ * 9. Guided improvement tasks (목적별 개선 과제)
+ *    Each process = ordered steps. A step declares the question, how to read it, the decision rule,
+ *    the common mistake, the data keys it owns, recommended defaults (init), body/after renderers,
+ *    a validity rule that gates "next", the note it adds to the analysis log, and an optional quiz
+ *    (practice mode). Changing an earlier decision clears the keys of later steps.
+ * ========================================================================= */
+const TKEY = 'axInsight.tasks';
+let TASKS = loadJson(TKEY) || [];
+const saveTasks = () => { try { localStorage.setItem(TKEY, JSON.stringify(TASKS)); } catch { /* storage blocked */ } };
+const touch = t => { t.updated = new Date().toLocaleString('ko-KR'); saveTasks(); };
+const DEF_TYPES = { pThk: '두께 불량', pBub: '기포 불량', pSurf: '표면 흠', pWid: '폭 불량' };
+const LIMITS = { crRet: [85, 98], coolT: [26, 38], speedDev: [-2, 2], bbT: [110, 128], mixTime: [240, 300], mxF: [80, 90], wmF: [72, 84], moisture: [0, 0.8] }; // equipment operating limits (assumed)
+LOTS.forEach(l => { l.afterChange = STOPS.some(s => s.reason === '규격 교체' && s.m1 === l.m0); });
+const getK = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+function setK(o, p, v) { const ks = p.split('.'), last = ks.pop(); let a = o; ks.forEach(k => { a = a[k] ??= {}; }); a[last] = v; }
+const rnd = (v, dg) => Math.round(v * 10 ** dg) / 10 ** dg;
+const pct0 = v => fmt(v * 100, 0) + '%';
+const prodName = p => p === 'all' ? '전체 제품' : PROD[p].name;
+const kgRate = (L, k) => { const kg = sum(L.map(l => l.kg)); return kg ? sum(L.map(l => l.kg * l[k] / 100)) / kg * 100 : NaN; };
+const lossOf = (k, L) => sum(L.map(l => l.kg * l[k] / 100)) * LOSS_PRICE;
+/* input helpers: data-k = path in task.data; data-num = numeric; data-nr = no re-render while typing */
+const inRadio = (k, v, label, cur, num) => `<label class="opt"><input type="radio" name="${k}" data-k="${k}" value="${esc(v)}" ${num ? 'data-num="1"' : ''} ${cur === v ? 'checked' : ''}><span>${label}</span></label>`;
+const inCheck = (k, v, label, arr, num) => `<label class="opt"><input type="checkbox" data-k="${k}" value="${esc(v)}" ${num ? 'data-num="1"' : ''} ${(arr || []).includes(v) ? 'checked' : ''}><span>${label}</span></label>`;
+const inNum = (k, v, step) => `<input class="num" type="number" step="${step}" data-k="${k}" data-num="1" value="${v ?? ''}">`;
+const inText = (k, v, ph, w) => `<input class="txt" data-k="${k}" data-nr="1" value="${esc(v || '')}" placeholder="${esc(ph || '')}" ${w ? `style="width:${w}px"` : ''}>`;
+const decBox = (title, inner) => `<div class="dec"><h4>내 결정 · ${title}</h4>${inner}</div>`;
+const how = s => `<div class="how"><b>읽는 법</b> ${s}</div>`;
+const mini = cells => `<div class="mini">${cells.map(([k, v]) => `<div><small>${k}</small><b class="num">${v}</b></div>`).join('')}</div>`;
+/* level shift in a lot feature (daily means): used to find "when a condition changed" */
+function changePoint(fid) {
+  const dm = DAY.map(D => { const L = LOTS.filter(l => l.day === D.d); return L.length ? mean(L.map(l => l[fid])) : null; });
+  const idx = dm.map((v, i) => v == null ? null : i).filter(i => i != null), vals = idx.map(i => dm[i]), s = sdev(vals);
+  let best = null;
+  for (let k = 5; k <= idx.length - 5; k++) { const a = mean(vals.slice(0, k)), b = mean(vals.slice(k)); if (!best || Math.abs(b - a) > Math.abs(best.d)) best = { day: idx[k], d: b - a, a, b }; }
+  return best && Math.abs(best.d) / (s || 1) >= 1.5 ? best : null;
+}
+/* before/after with product-mix adjustment (before rates re-weighted to the after mix) */
+function beforeAfter(L, k, day) {
+  const B = L.filter(l => l.day >= day - 14 && l.day < day), A = L.filter(l => l.day >= day), kgA = sum(A.map(l => l.kg));
+  let num = 0, den = 0; PKEYS.forEach(p => { const r = kgRate(B.filter(l => l.prod === p), k), w = sum(A.filter(l => l.prod === p).map(l => l.kg)) / kgA; if (!isNaN(r)) { num += w * r; den += w; } });
+  return { B, A, rawB: kgRate(B, k), rawA: kgRate(A, k), adjB: den ? num / den : NaN };
+}
+
+/* ---------- 9.1 Quality improvement (QC story) ---------- */
+const qLots = t => LOTS.filter(l => t.data.prod === 'all' || l.prod === t.data.prod);
+function qLossRows() { return Object.keys(DEF_TYPES).map(k => ({ k, tot: lossOf(k, LOTS), a: lossOf(k, LOTS.filter(l => l.day >= DAYS - 14)), b: lossOf(k, LOTS.filter(l => l.day >= DAYS - 28 && l.day < DAYS - 14)) })).sort((x, y) => y.a - x.a); }
+function verifyStats(t, id) {
+  const d = t.data, L = qLots(t), P = L.filter(l => l[d.defType] >= d.thr), G = L.filter(l => l[d.defType] < d.thr), f = FM[id];
+  if (f.cat) { const sh = A => A.filter(l => l.shift === 'C').length / (A.length || 1); return { f, P, G, cat: true, sP: sh(P), sG: sh(G), dd: sh(P) - sh(G), oP: sh(P), oG: sh(G), ex: P[0] }; }
+  const r = GOLD.all.RM[id], out = l => r ? (l[id] < r.g10 || l[id] > r.g90) : false, sd = sdev(L.map(l => l[id])) || 1;
+  const mP = mean(P.map(l => l[id])), mG = mean(G.map(l => l[id]));
+  const ex = r ? [...P].sort((a, b) => Math.abs(b[id] - r.gmed) - Math.abs(a[id] - r.gmed))[0] : [...P].sort((a, b) => b[d.defType] - a[d.defType])[0];
+  return { f, P, G, r, mP, mG, dd: (mP - mG) / sd, oP: P.filter(out).length / (P.length || 1), oG: G.filter(out).length / (G.length || 1), ex };
+}
+const adopted = t => (t.data.cands || []).filter(id => t.data.verdict?.[id] === '채택');
+const ACTS = { alarm: 'Historian 이탈 경보 등록', sop: 'DCS 설정·작업 표준 개정', check: '관련 설비 점검 항목 추가', qms: 'QMS 수입검사 기준 추가', dry: '기준 초과 원료 예비 건조', train: '작업 조 표준 재교육' };
+const actsFor = id => FM[id].cat ? ['train'] : id === 'moisture' ? ['qms', 'dry'] : FM[id].ctrl ? ['alarm', 'sop', 'check'] : ['check'];
+const hasRange = id => !FM[id].cat && id !== 'micro';
+function qEffect(t) {
+  const d = t.data, ids = adopted(t).filter(hasRange), L = qLots(t);
+  const inR = l => ids.every(id => { const r = d.range?.[id]; return !r || (l[id] >= r.lo && l[id] <= r.hi); });
+  const IN = L.filter(inR), OUT = L.filter(l => !inR(l)), base = mean(IN.map(l => l[d.defType]));
+  const exKg = sum(OUT.map(l => Math.max(0, l[d.defType] - base) / 100 * l.kg));
+  return { IN, OUT, base, out: mean(OUT.map(l => l[d.defType])), exKg, benefit: exKg * LOSS_PRICE * 0.7, share: IN.length / (L.length || 1) };
+}
+function stdItems(t) {
+  const d = t.data, out = [];
+  adopted(t).forEach(id => {
+    const f = FM[id], r = d.range?.[id], rg = r ? `${fmt(r.lo, f.d)}~${fmt(r.hi, f.d)}${f.unit}` : '';
+    (d.actions || []).filter(a => actsFor(id).includes(a)).forEach(a => out.push({
+      alarm: `Historian 경보 · ${f.tag} · ${rg} 벗어나 5분 지속 시 주의`, sop: `작업 표준 · ${f.label} 관리 범위 ${rg} 기재, DCS 설정값 확인`, check: `설비 점검 · ${f.label} 관련 설비를 정기 점검 항목에 추가`,
+      qms: `QMS 수입검사 · ${f.label} 상한 ${r ? fmt(r.hi, f.d) + f.unit : ''} 추가`, dry: 'MES 작업지시 · 수분 상한 초과 원료는 예비 건조 공정 경유', train: `교육 · ${f.label}별 작업 방법 표준 재교육` }[a]));
+  });
+  out.push(`재발 감시 · 매주 ${DEF_TYPES[d.defType]} ${fmt(d.thr, 1)}% 이상 로트 비율 자동 점검`);
+  return out;
+}
+const PQ = { key: 'quality', name: '불량 줄이기', frame: 'QC 스토리 7단계', steps: [
+  { title: '주제 정하기', keys: ['defType', 'prod'],
+    q: '어떤 불량을 줄이면 효과가 가장 클까?',
+    how: '불량 유형별 손실 금액(불량 중량 × 손실 단가)을 비교합니다. 30일 합계와 함께 최근 14일과 그 전 14일을 나란히 봅니다.',
+    crit: '최근 손실이 크고 줄지 않는 유형을 고릅니다. 이미 줄고 있는 유형은 다른 개선이 진행 중일 수 있습니다.',
+    pit: '불량률(%)만 비교하면 생산량이 적은 제품의 문제가 커 보입니다. 금액으로 비교합니다.',
+    init(t, f) { const d = t.data; if (f || !d.defType) d.defType = qLossRows()[0].k; if (f || !d.prod) d.prod = 'all'; },
+    body(t) {
+      const R = qLossRows(), d = t.data, last = p => LOTS.filter(l => (p === 'all' || l.prod === p) && l.day >= DAYS - 14);
+      return `<div class="ch" id="w1" style="height:200px"></div>${how('회색은 그 전 14일, 파란색은 최근 14일 손실입니다. 파란 막대가 회색보다 길면 악화되는 중입니다.')}
+        <table class="t"><thead><tr><th>불량 유형</th><th class="n">30일 손실</th><th class="n">최근 14일</th><th class="n">그 전 14일</th><th>변화</th></tr></thead><tbody>
+        ${R.map(r => `<tr><td>${DEF_TYPES[r.k]}</td><td class="n">${won(r.tot)}</td><td class="n">${won(r.a)}</td><td class="n">${won(r.b)}</td><td>${r.a > r.b * 1.1 ? '늘어남' : r.a < r.b * 0.9 ? '줄어듦' : '비슷함'}</td></tr>`).join('')}</tbody></table>
+        ${decBox('대상 불량과 제품', `<div class="grid g2" style="margin:0"><div><div class="muted">불량 유형 (최근 14일 손실)</div>${R.map(r => inRadio('defType', r.k, `${DEF_TYPES[r.k]} <span class="muted">${won(r.a)}</span>`, d.defType)).join('')}</div>
+          <div><div class="muted">제품 (최근 14일 ${DEF_TYPES[d.defType]} 손실)</div>${['all', ...PKEYS].map(p => inRadio('prod', p, `${prodName(p)} <span class="muted">${won(lossOf(d.defType, last(p)))}</span>`, d.prod)).join('')}</div></div>`)}`;
+    },
+    after() { const R = qLossRows(); chart($('w1'), { cats: R.map(r => DEF_TYPES[r.k]), h: 200, catW: 80, ylabel: '손실(만 원)', series: [{ type: 'bar', color: '#c3cad3', data: R.map(r => r.b / 1e4), tip: i => `${DEF_TYPES[R[i].k]} 그 전 14일 ${won(R[i].b)}` }, { type: 'bar', color: 'var(--s1)', data: R.map(r => r.a / 1e4), tip: i => `${DEF_TYPES[R[i].k]} 최근 14일 ${won(R[i].a)}` }], yIncl: [0] }); },
+    valid: t => t.data.defType ? '' : '불량 유형을 고르세요',
+    note(t) { const d = t.data, r = qLossRows().find(x => x.k === d.defType); return `대상: ${DEF_TYPES[d.defType]} · ${prodName(d.prod)}\n30일 손실 ${won(r.tot)}, 최근 14일 ${won(r.a)} (그 전 14일 ${won(r.b)})`; },
+    quiz() { const R = qLossRows(), ks = Object.keys(DEF_TYPES), top = R[0].k, top30 = [...R].sort((a, b) => b.tot - a.tot)[0].k;
+      return { q: '최근 14일 손실이 가장 큰 불량 유형은?', opts: ks.map(k => DEF_TYPES[k]), ans: ks.indexOf(top), why: `${DEF_TYPES[top]}입니다(${won(R[0].a)}). ` + (top30 !== top ? `30일 합계로는 ${DEF_TYPES[top30]}이(가) 가장 크지만 최근에는 줄었습니다. 이미 줄고 있는 문제보다 지금 큰 문제를 먼저 봅니다.` : '30일 합계로도 가장 큽니다.') }; } },
+  { title: '현상 파악', keys: ['thr'],
+    q: '문제가 언제, 어느 제품·조에서 생기나?',
+    how: '일별 추이로 갑자기 늘었는지 꾸준한지 보고, 로트별 분포로 일부 로트에 몰려 있는지 봅니다.',
+    crit: '"문제 로트" 기준(불량률 몇 % 이상)을 정해 10개 이상 모읍니다. 다음 단계에서 문제 로트와 정상 로트를 비교합니다.',
+    pit: '평균만 보면 일부 로트에 몰린 문제를 놓칩니다. 기준을 너무 낮추면 정상 로트가 섞여 차이가 흐려집니다.',
+    init(t, f) { if (f || t.data.thr == null) t.data.thr = rnd(quantile(qLots(t).map(l => l[t.data.defType]), 0.75), 1); },
+    body(t) {
+      const d = t.data, L = qLots(t), P = L.filter(l => l[d.defType] >= d.thr);
+      const grp = (keys, by, name) => keys.map(k => { const A = L.filter(l => l[by] === k), n = A.filter(l => l[d.defType] >= d.thr).length; return A.length ? `<tr><td>${name(k)}</td><td class="n">${A.length}</td><td class="n">${n}</td><td class="n">${pct0(n / A.length)}</td><td class="n">${fmt(kgRate(A, d.defType), 2)}%</td></tr>` : ''; }).join('');
+      return `<div class="grid g2" style="margin:0"><div><div class="muted">일별 ${DEF_TYPES[d.defType]}(%)</div><div class="ch" id="w2a" style="height:190px"></div>${how('점이 갑자기 뛴 날이 있으면 그날의 사건(원료 입고, 설비 정비)을 먼저 의심합니다. 꾸준히 높으면 운전 조건 문제일 가능성이 큽니다.')}</div>
+        <div><div class="muted">로트별 분포 (주황: 문제 로트 기준 이상)</div><div class="ch" id="w2b" style="height:190px"></div>${how('오른쪽 꼬리에 로트가 몰려 있으면 일부 로트의 문제입니다. 그 로트들이 무엇이 달랐는지 찾는 것이 다음 단계입니다.')}</div></div>
+        <table class="t"><thead><tr><th>구분</th><th class="n">로트</th><th class="n">문제 로트</th><th class="n">문제 로트 비율</th><th class="n">${DEF_TYPES[d.defType]}</th></tr></thead><tbody>
+        ${grp(['A', 'B', 'C'], 'shift', k => SHIFT_NAME[k])}${d.prod === 'all' ? grp(PKEYS, 'prod', k => PROD[k].name) : ''}</tbody></table>
+        ${decBox('문제 로트 기준', `${DEF_TYPES[d.defType]} ${inNum('thr', d.thr, 0.1)} % 이상 → 문제 로트 <b>${P.length}개</b> / ${L.length}개 (${pct0(P.length / L.length)}) <span class="muted">· 추천: 상위 25% 지점</span>`)}`;
+    },
+    after(t) {
+      const d = t.data, L = qLots(t), cats = DAY.map(D => md(D.t)), dv = DAY.map(D => { const A = L.filter(l => l.day === D.d); return A.length ? kgRate(A, d.defType) : null; });
+      chart($('w2a'), { cats, h: 190, series: [{ type: 'line', color: 'var(--s1)', data: dv, dots: true, tip: i => `${cats[i]} ${fmt(dv[i], 2)}%` }], yf: v => fmt(v, 1) });
+      const vs = L.map(l => l[d.defType]), w = niceStep(quantile(vs, 0.98), 20), nb = Math.ceil(quantile(vs, 0.98) / w) + 1, cnt = Array(nb).fill(0);
+      vs.forEach(v => { cnt[Math.min(nb - 1, Math.floor(v / w))]++; });
+      chart($('w2b'), { cats: cnt.map((_, i) => fmt(i * w, 1)), h: 190, catW: 34, series: [{ type: 'bar', color: i => i * w >= d.thr - 1e-9 ? 'var(--s2)' : '#aab3be', data: cnt, tip: i => `${fmt(i * w, 1)}~${fmt((i + 1) * w, 1)}%: ${cnt[i]}로트` }], yIncl: [0], ylabel: '로트 수' });
+    },
+    valid(t) { const L = qLots(t), n = L.filter(l => l[t.data.defType] >= t.data.thr).length; return !(t.data.thr > 0) ? '기준을 입력하세요' : n < 10 ? `문제 로트가 ${n}개입니다. 10개 이상이 되도록 기준을 낮추세요` : n > L.length * 0.6 ? '문제 로트가 전체의 60%를 넘습니다. 기준을 높이세요' : ''; },
+    note(t) {
+      const d = t.data, L = qLots(t), P = L.filter(l => l[d.defType] >= d.thr), sh = ['A', 'B', 'C'].map(s => { const A = L.filter(l => l.shift === s); return [s, A.filter(l => l[d.defType] >= d.thr).length / (A.length || 1)]; }).sort((a, b) => b[1] - a[1]);
+      return `문제 로트: ${DEF_TYPES[d.defType]} ${fmt(d.thr, 1)}% 이상 ${P.length}개 / ${L.length}개 (${pct0(P.length / L.length)})\n문제 로트 비율이 가장 높은 조: ${SHIFT_NAME[sh[0][0]]} ${pct0(sh[0][1])}, 가장 낮은 조 ${pct0(sh[2][1])}`;
+    },
+    quiz(t) {
+      const d = t.data, L = qLots(t), sh = ['A', 'B', 'C'].map(s => { const A = L.filter(l => l.shift === s); return A.filter(l => l[d.defType] >= d.thr).length / (A.length || 1); }), mx = sh.indexOf(Math.max(...sh)), ratio = Math.max(...sh) / (Math.min(...sh) || 1e-9);
+      return { q: '문제 로트 비율이 가장 높은 작업 조는? (아래 표를 보세요)', opts: ['A', 'B', 'C'].map(s => SHIFT_NAME[s]), ans: mx, why: `${SHIFT_NAME[['A', 'B', 'C'][mx]]} ${pct0(sh[mx])}입니다. ` + (ratio < 1.5 ? '다만 조 사이 차이가 1.5배 미만이라 작업 조보다는 공정 조건 쪽 원인일 가능성이 큽니다.' : '조 사이 차이가 커서 작업 방법 차이도 후보에 넣어야 합니다.') };
+    } },
+  { title: '원인 후보 찾기', keys: ['cands'],
+    q: '이 불량과 관련이 큰 조건은 무엇인가?',
+    how: '공정 조건(Historian), 원료(QMS), 작업 조(MES)마다 영향도(η²)를 계산했습니다. 요인을 5구간으로 나눴을 때 불량 차이를 얼마나 설명하는지입니다(0~1).',
+    crit: '영향도 0.1 이상(보통 이상)인 요인을 2~3개 후보로 고릅니다.',
+    pit: '관련이 크다고 원인이 확정된 것은 아닙니다. 다음 단계에서 확인합니다. 상관(r)만 보면 "너무 낮아도 너무 높아도 나쁜" U자 관계를 놓칩니다.',
+    init(t, f) { if (f || !t.data.cands) { const rk = factorRank(qLots(t), t.data.defType), c = rk.filter(x => x.eta >= 0.1).slice(0, 3).map(x => x.f.id); t.data.cands = c.length ? c : [rk[0].f.id]; } },
+    body(t) {
+      const d = t.data, rk = factorRank(qLots(t), d.defType), mx = Math.max(...rk.map(x => x.eta), 0.01);
+      return `<table class="t"><thead><tr><th>후보</th><th>요인</th><th>원천</th><th>영향도(η²)</th><th class="n">상관(r)</th><th>${DEF_TYPES[d.defType]}이 가장 높은 구간</th></tr></thead><tbody>
+        ${rk.map(x => { const [s, c] = strength(x.eta); return `<tr><td><input type="checkbox" data-k="cands" value="${x.f.id}" ${d.cands.includes(x.f.id) ? 'checked' : ''}></td><td>${esc(x.f.label)}${x.ushape ? '<div class="muted" style="font-size:11px">양쪽 끝이 나쁨(U자)</div>' : ''}</td><td>${srcTag(x.f.src)}</td>
+          <td style="min-width:200px"><div style="display:flex;gap:6px;align-items:center"><div class="bar" style="flex:1"><i style="width:${x.eta / mx * 100}%"></i></div><span class="num">${fmt(x.eta, 2)}</span>${badge(c, s)}</div></td><td class="n">${x.r == null ? '—' : fmt(x.r, 2)}</td><td class="nw">${esc(x.worst.label)} ${x.f.unit} · ${fmt(x.worst.mean, 2)}%</td></tr>`; }).join('')}</tbody></table>
+        <div class="muted" style="margin-top:10px">첫 번째 후보(${d.cands[0] ? esc(FM[d.cands[0]].label) : '없음'})의 구간별 ${DEF_TYPES[d.defType]}(%)</div><div class="ch" id="w3" style="height:180px"></div>
+        ${how('막대 높이가 구간마다 크게 다르면 그 요인이 불량과 관련이 큽니다. 양 끝 막대가 높으면 적정 범위가 있다는 뜻입니다.')}
+        ${decBox('원인 후보', `표 왼쪽에서 체크한 요인 ${d.cands.length}개: <b>${d.cands.map(id => esc(FM[id].label)).join(', ') || '없음'}</b> <span class="muted">· 추천: 영향도 0.1 이상 최대 3개</span>`)}`;
+    },
+    after(t) { const id = t.data.cands[0]; if (!id) return; const x = factorRank(qLots(t), t.data.defType).find(r => r.f.id === id); chart($('w3'), { cats: x.B.map(b => b.label), h: 180, catW: 70, series: [{ type: 'bar', color: 'var(--s1)', data: x.B.map(b => b.mean), tip: i => `${x.B[i].label} ${x.f.unit}\n${fmt(x.B[i].mean, 2)}% · ${x.B[i].n}로트` }], yIncl: [0], yf: v => fmt(v, 1) }); },
+    valid: t => !t.data.cands?.length ? '후보를 1개 이상 고르세요' : t.data.cands.length > 4 ? '후보는 4개까지만 고르세요. 많으면 확인이 흐려집니다' : '',
+    note(t) { const rk = factorRank(qLots(t), t.data.defType); return '후보: ' + t.data.cands.map(id => { const x = rk.find(r => r.f.id === id); return `${x.f.label}(η² ${fmt(x.eta, 2)}${x.ushape ? ', U자' : ''})`; }).join(', '); },
+    quiz(t) { const rk = factorRank(qLots(t), t.data.defType).slice(0, 4), order = [1, 0, 3, 2].filter(i => i < rk.length);
+      return { q: '영향도가 가장 큰 요인은?', opts: order.map(i => rk[i].f.label), ans: order.indexOf(0), why: `${rk[0].f.label}입니다(η² ${fmt(rk[0].eta, 2)}). ` + (rk[0].ushape ? `상관(r)은 ${fmt(rk[0].r, 2)}로 작아 보이지만 양쪽 끝 구간이 모두 나쁜 U자 관계라 영향도가 큽니다.` : '구간별 막대 차이가 가장 큽니다.') }; } },
+  { title: '원인 확인', keys: ['verdict', 'memo', 'field'],
+    q: '후보가 정말 원인인가?',
+    how: '문제 로트와 정상 로트의 조건을 나란히 놓고, 최적 범위(골든 로트 기준)를 벗어난 비율을 비교합니다. 대표 문제 로트는 로트 추적에서 시간 순서도 확인합니다.',
+    crit: '문제 로트의 범위 이탈이 정상 로트의 2배 이상이고, 현장 담당자가 이유를 설명할 수 있으면 채택합니다.',
+    pit: '데이터만으로 채택하지 않습니다. 같은 기간에 원료·설비·레시피 변경이 있었는지 현장에 꼭 확인합니다.',
+    init(t, f) { const d = t.data; d.verdict ??= {}; (d.cands || []).forEach(id => { if (f || !d.verdict[id]) { const s = verifyStats(t, id); d.verdict[id] = s.cat ? (Math.abs(s.dd) >= 0.15 ? '채택' : '기각') : ((s.oP >= 2 * s.oG && s.oP >= 0.3) || Math.abs(s.dd) >= 0.8 ? '채택' : '기각'); } }); d.field ??= []; d.memo ??= {}; },
+    body(t) {
+      const d = t.data;
+      return how('위 줄(문제 로트)의 점이 초록 띠(최적 범위) 밖에 몰려 있고 아래 줄(정상 로트)은 띠 안에 있으면 원인일 가능성이 큽니다. 두 줄이 비슷하게 퍼져 있으면 관련이 약합니다.') + d.cands.map(id => {
+        const s = verifyStats(t, id), f = s.f;
+        return `<div class="cand"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">${esc(f.label)}</b>${srcTag(f.src)}<span class="sp"></span>${['채택', '보류', '기각'].map(v => inRadio(`verdict.${id}`, v, v, d.verdict[id])).join('')}</div>
+          ${s.cat ? mini([['문제 로트 중 야간 조', pct0(s.sP)], ['정상 로트 중 야간 조', pct0(s.sG)], ['차이', sgn((s.sP - s.sG) * 100, 0) + '%p'], ['문제 로트', s.P.length + '개']])
+            : mini([['문제 로트 평균', `${fmt(s.mP, f.d)} ${f.unit}`], ['정상 로트 평균', `${fmt(s.mG, f.d)} ${f.unit}`], ['차이(표준편차 배수)', fmt(s.dd, 2)], ['최적 범위 밖: 문제 / 정상', s.r ? `${pct0(s.oP)} / ${pct0(s.oG)}` : '범위 없음']]) +
+              `<div class="ch" id="w4-${id}" style="height:120px"></div>`}
+          <div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${s.ex ? `대표 문제 로트 <button class="btn sm" data-click="lot:${s.ex.i}">${s.ex.id} 로트 추적에서 보기</button> 조건 변화가 불량보다 먼저 나타났는지 확인하세요.` : ''}<span class="sp"></span>메모 ${inText(`memo.${id}`, d.memo[id], '근거·현장 의견', 280)}</div></div>`;
+      }).join('') + decBox('현장 확인', inCheck('field', 'f1', '공정 기술 담당자가 이 해석에 동의함 (필수)', d.field) + inCheck('field', 'f2', '같은 기간 원료·설비·레시피 변경이 없었음을 확인함', d.field) + inCheck('field', 'f3', '대표 로트에서 조건 변화가 불량보다 먼저 나타남을 확인함', d.field));
+    },
+    after(t) {
+      t.data.cands.forEach(id => {
+        const s = verifyStats(t, id); if (s.cat) return; const f = s.f, jit = i => ((i * 37) % 100 / 100 - 0.5) * 0.5;
+        chart($('w4-' + id), { h: 120, m: { l: 46, b: 22 }, y: [-0.6, 1.6], yn: 2, yf: v => Math.abs(v - 1) < 0.01 ? '문제' : Math.abs(v) < 0.01 ? '정상' : '', xf: v => fmt(v, f.d === 2 ? 2 : Math.abs(v) < 10 ? 1 : 0),
+          bands: s.r ? [{ x0: s.r.g10, x1: s.r.g90, fill: '#e3f1e6' }] : [],
+          series: [{ type: 'scatter', data: [...s.G.map((l, i) => ({ x: l[id], y: jit(i), c: '#8f9aa6', op: 0.55, tip: `정상 ${l.id}\n${f.label} ${fmt(l[id], f.d)}${f.unit}`, click: 'lot:' + l.i })), ...s.P.map((l, i) => ({ x: l[id], y: 1 + jit(i), c: 'var(--s2)', op: 0.85, tip: `문제 ${l.id}\n${f.label} ${fmt(l[id], f.d)}${f.unit}`, click: 'lot:' + l.i }))] }] });
+      });
+    },
+    valid(t) { return !adopted(t).length ? '원인으로 채택한 후보가 없습니다. 하나 이상 채택하거나 이전 단계에서 후보를 바꾸세요' : !t.data.field?.includes('f1') ? '현장 담당자 확인을 체크하세요. 데이터만으로 원인을 확정하지 않습니다' : ''; },
+    note(t) { const d = t.data; return d.cands.map(id => { const s = verifyStats(t, id); return `${s.f.label}: ${d.verdict[id]} — ${s.cat ? `문제 로트 야간 비율 ${pct0(s.sP)} vs 정상 ${pct0(s.sG)}` : `범위 밖 문제 ${pct0(s.oP)} vs 정상 ${pct0(s.oG)}, 차이 ${fmt(s.dd, 1)}σ`}${d.memo[id] ? ' · ' + d.memo[id] : ''}`; }).join('\n') + `\n현장 확인 ${d.field.length}/3 항목`; },
+    quiz(t) { const S = t.data.cands.map(id => verifyStats(t, id)).filter(s => !s.cat); if (!S.length) return null; const mx = S.reduce((a, b) => Math.abs(b.dd) > Math.abs(a.dd) ? b : a);
+      return { q: '문제 로트와 정상 로트의 차이가 가장 큰 후보는?', opts: S.map(s => s.f.label), ans: S.indexOf(mx), why: `${mx.f.label}입니다. 두 그룹 평균 차이가 표준편차의 ${fmt(Math.abs(mx.dd), 1)}배이고, 문제 로트의 ${pct0(mx.oP)}가 최적 범위 밖입니다(정상 로트 ${pct0(mx.oG)}). 그래도 현장 확인 전에는 원인으로 확정하지 않습니다.` }; } },
+  { title: '대책 수립', keys: ['range', 'actions', 'owner', 'due'],
+    q: '어떤 값으로, 어떻게 관리할까?',
+    how: '채택한 원인마다 관리 범위를 정합니다. 처음 값은 골든 로트의 범위(P10~P90)입니다. 범위를 바꾸면 과거 로트 중 범위 안 비율과 예상 효과가 다시 계산됩니다.',
+    crit: '과거 로트의 30% 이상이 범위 안에 들어야 지킬 수 있는 범위입니다. 담당자와 완료 예정일을 정해야 다음으로 갑니다.',
+    pit: '범위를 너무 좁히면 효과 추정은 커지지만 지키기 어려워 경보가 잦아지고 결국 무시됩니다.',
+    init(t, f) { const d = t.data; d.range ??= {}; adopted(t).filter(hasRange).forEach(id => { if (f || !d.range[id]) { const r = GOLD.all.RM[id], dg = FM[id].d; d.range[id] = { lo: id === 'moisture' ? 0 : rnd(r.g10, dg), hi: rnd(r.g90, dg) }; } });
+      if (f || !d.actions) d.actions = [...new Set(adopted(t).flatMap(id => actsFor(id).slice(0, 2)))]; if (d.owner == null) d.owner = ''; if (f || !d.due) d.due = '12/12'; },
+    body(t) {
+      const d = t.data, E = qEffect(t), ids = adopted(t);
+      return `<table class="t"><thead><tr><th>채택한 원인</th><th>관리 범위</th><th class="n">골든 로트 범위</th><th class="n">설비 운전 한계(가정)</th><th>확인</th></tr></thead><tbody>
+        ${ids.map(id => { const f = FM[id]; if (!hasRange(id)) return `<tr><td>${esc(f.label)}</td><td colspan="4" class="muted">범위로 관리하지 않음 · 작업 방법·점검으로 대응</td></tr>`; const r = d.range[id], g = GOLD.all.RM[id], lm = LIMITS[id], bad = !(r.lo < r.hi) ? '하한이 상한보다 작아야 합니다' : lm && (r.lo < lm[0] || r.hi > lm[1]) ? '설비 운전 한계를 벗어남' : '';
+          return `<tr><td>${esc(f.label)}<div class="tag">${esc(f.tag)}</div></td><td class="nw">${inNum(`range.${id}.lo`, r.lo, f.d ? 10 ** -f.d : 1)} ~ ${inNum(`range.${id}.hi`, r.hi, f.d ? 10 ** -f.d : 1)} ${f.unit}</td><td class="n">${fmt(g.g10, f.d)} ~ ${fmt(g.g90, f.d)}</td><td class="n">${lm ? `${lm[0]} ~ ${lm[1]}` : '—'}</td><td>${bad ? badge('warn', bad) : badge('ok', '가능')}</td></tr>`; }).join('')}</tbody></table>
+        <div class="grid g4" style="margin-top:12px">${kpi('과거 로트 중 범위 안', pct0(E.share), `${E.IN.length}개 / ${E.IN.length + E.OUT.length}개`, '')}${kpi(`범위 안 ${DEF_TYPES[d.defType]}`, fmt(E.base, 2) + '%', `범위 밖 ${fmt(E.out, 2)}%`, 'QMS')}${kpi('줄일 수 있는 불량(30일)', fmt(E.exKg / 1000, 1) + ' t', '범위 밖 로트가 범위 안 수준이 되면', '')}${kpi('예상 효과(월)', won(E.benefit), `× 손실 단가 ${fmt(LOSS_PRICE)}원/kg × 회수 70%(가정)`, '시연용')}</div>
+        ${how('범위 안 비율이 30%보다 낮으면 범위가 너무 좁습니다. 예상 효과는 범위를 완벽히 지킨다는 가정의 상한입니다.')}
+        ${decBox('조치와 담당', `<div class="grid g2" style="margin:0"><div>${[...new Set(ids.flatMap(actsFor))].map(a => inCheck('actions', a, ACTS[a], d.actions)).join('')}</div><div><div style="margin-bottom:6px">담당자 ${inText('owner', d.owner, '이름 또는 부서', 200)}</div><div>완료 예정일 ${inText('due', d.due, '예: 12/12', 120)}</div></div></div>`)}`;
+    },
+    valid(t) { const d = t.data; for (const id of adopted(t).filter(hasRange)) { const r = d.range[id]; if (!(r.lo < r.hi)) return `${FM[id].label}: 하한이 상한보다 작아야 합니다`; } return !d.actions?.length ? '조치를 하나 이상 고르세요' : !String(d.owner || '').trim() ? '담당자를 입력하세요' : ''; },
+    note(t) { const d = t.data, E = qEffect(t); return adopted(t).map(id => hasRange(id) ? `${FM[id].label} ${fmt(d.range[id].lo, FM[id].d)}~${fmt(d.range[id].hi, FM[id].d)}${FM[id].unit}` : FM[id].label).join(', ') + `\n조치: ${d.actions.map(a => ACTS[a]).join(', ')} · 담당 ${d.owner} · ${d.due}까지\n예상 효과 월 ${won(E.benefit)} (과거 로트 범위 안 ${pct0(E.share)}, 상한 추정)`; },
+    quiz(t) { const E = qEffect(t); return { q: '관리 범위를 지나치게 좁게 잡으면 생기는 문제는?', opts: ['불량이 늘어난다', '지키기 어려워 경보가 잦아지고 결국 무시된다', '효과 금액이 작게 계산된다', '아무 문제가 없다'], ans: 1, why: `지금 범위로는 과거 로트의 ${pct0(E.share)}가 범위 안입니다. 이 비율이 너무 작으면 현실적인 범위가 아닙니다. 좁힐수록 효과 추정은 커지지만 실제로 지킬 수 있어야 효과가 납니다.` }; } },
+  { title: '효과 확인', keys: ['effect'],
+    q: '대책을 적용한 뒤 정말 줄었나?',
+    how: '조건이 바뀐 날을 기준으로 전 14일과 후를 비교합니다. 제품 구성이 다르면 평균이 저절로 달라지므로, 전 기간 값을 후 기간 제품 구성으로 다시 계산(보정)해 비교합니다.',
+    crit: '보정한 값 기준으로 20% 이상 줄고, 조건이 실제로 바뀐 것이 확인되면 "효과 있음"입니다. 적용 후 14일이 안 됐으면 "확인 예정"으로 둡니다.',
+    pit: '적용 직후 며칠만 보고 판단하거나, 제품 구성 차이를 무시하고 단순 평균을 비교합니다.',
+    init(t, f) { if (f || !t.data.effect) { const r = qChange(t); t.data.effect = r && r.red >= 0.2 ? '효과 있음' : '확인 예정'; } },
+    body(t) {
+      const d = t.data, r = qChange(t), ex = r || exampleChange();
+      const block = (x, title) => `<div class="cand"><b>${title}</b>${mini([['바뀐 조건', `${esc(FM[x.id].label)} ${fmt(x.cp.a, 1)} → ${fmt(x.cp.b, 1)}${FM[x.id].unit}`], ['바뀐 날(자동 감지)', md(DAY[x.cp.day].t)], [`${DEF_TYPES[x.k]} 전 → 후(보정)`, `${fmt(x.ba.adjB, 2)}% → ${fmt(x.ba.rawA, 2)}%`], ['감소율(보정 기준)', pct0(x.red)]])}<div class="ch" id="w6" style="height:170px;max-width:620px"></div>
+        ${how('회색은 전 14일 단순 평균, 진한 회색은 후 기간 제품 구성으로 보정한 전 값, 파란색은 후 값입니다. 진한 회색과 파란색을 비교합니다.')}</div>`;
+      return (r ? block(r, '적용 전후 비교') : `<div class="callout">채택한 조건(${adopted(t).map(id => esc(FM[id].label)).join(', ')})은 아직 바뀐 흔적이 없습니다. 대책을 적용하면 이 화면이 바뀐 날을 자동으로 찾아 전후를 비교합니다. 확인 예정일: <b>${esc(d.due)} + 14일</b></div>` + block(ex, '방법 예시 · 11/19 냉각롤 조건 변경 (실제로 바뀐 사례)')) +
+        decBox('효과 판정', ['효과 있음', '효과 없음', '확인 예정'].map(v => inRadio('effect', v, v, d.effect)).join(''));
+    },
+    after(t) { const x = qChange(t) || exampleChange(); chart($('w6'), { cats: ['전 14일(단순)', '전 14일(구성 보정)', '후'], h: 170, catW: 110, series: [{ type: 'bar', color: i => ['#c3cad3', '#8f9aa6', 'var(--s1)'][i], data: [x.ba.rawB, x.ba.adjB, x.ba.rawA], tip: i => `${['전(단순)', '전(보정)', '후'][i]} ${fmt([x.ba.rawB, x.ba.adjB, x.ba.rawA][i], 2)}%\n로트 ${[x.ba.B.length, x.ba.B.length, x.ba.A.length][i]}개` }], yIncl: [0], yf: v => fmt(v, 1) }); },
+    valid: t => t.data.effect ? '' : '효과 판정을 고르세요',
+    note(t) { const r = qChange(t); return r ? `${FM[r.id].label} ${md(DAY[r.cp.day].t)} 변경 감지 · ${DEF_TYPES[r.k]} ${fmt(r.ba.adjB, 2)}% → ${fmt(r.ba.rawA, 2)}% (제품 구성 보정, ${pct0(r.red)} 감소)\n판정: ${t.data.effect}` : `조건 변경 아직 없음 · 확인 예정일 ${t.data.due} + 14일\n판정: ${t.data.effect}`; },
+    quiz: () => ({ q: '적용 전후를 비교할 때 제품 구성을 보정하는 이유는?', opts: ['데이터 양을 늘리려고', '제품마다 불량률이 달라 구성만 바뀌어도 평균이 변하기 때문', '계산을 단순하게 하려고', '보정할 필요는 없다'], ans: 1, why: '예를 들어 적용 후에 불량이 적은 제품을 많이 만들었다면, 대책 효과가 없어도 평균은 내려갑니다. 같은 제품 구성으로 맞춰야 대책의 효과만 남습니다.' }) },
+  { title: '표준화', keys: ['std'],
+    q: '다시 생기지 않게 하려면 어디에 등록하나?',
+    how: '앞 단계의 결정으로 등록할 항목을 자동으로 만들었습니다. 각 시스템(Historian, MES, QMS, 작업 표준)에 실제로 반영했는지 하나씩 확인합니다.',
+    crit: '모든 항목을 반영해야 과제를 닫을 수 있습니다. 재발 감시는 과제가 끝난 뒤에도 매주 자동으로 돕니다.',
+    pit: '대책을 사람의 기억에만 맡깁니다. 담당자가 바뀌면 같은 문제가 다시 생깁니다.',
+    init(t) { t.data.std ??= []; },
+    body(t) { const it = stdItems(t); return `<div class="callout" style="margin-bottom:10px">반영할 항목 ${it.length}개 · 체크하면 반영한 것으로 기록됩니다</div>` + decBox('반영 확인', it.map((s, i) => inCheck('std', i, esc(s), t.data.std, true)).join('')); },
+    valid: t => (t.data.std || []).length < stdItems(t).length ? '모든 항목의 반영을 확인하세요' : '',
+    note: t => stdItems(t).join('\n') },
+] };
+function qChange(t) {
+  const d = t.data; for (const id of adopted(t).filter(hasRange)) { const cp = changePoint(id); if (cp) { const ba = beforeAfter(qLots(t), d.defType, cp.day); return { id, cp, ba, k: d.defType, red: 1 - ba.rawA / ba.adjB }; } }
+  return null;
+}
+function exampleChange() { const cp = changePoint('coolT') || { day: ADOPT_D, a: NaN, b: NaN, d: 0 }, ba = beforeAfter(LOTS, 'pSurf', cp.day); return { id: 'coolT', cp, ba, k: 'pSurf', red: 1 - ba.rawA / ba.adjB }; }
+
+/* ---------- 9.2 Golden batch ---------- */
+const GFEATS = ['crRet', 'coolT', 'speedDev', 'bbT', 'mixTime', 'mxF', 'wmF', 'moisture'];
+function gBase(t) {
+  const d = t.data; let L = LOTS.filter(l => (d.prod === 'all' || l.prod === d.prod) && (d.period === 'all' || (d.period === 'after' ? l.t0 >= ADOPT : l.t0 < ADOPT)));
+  if ((d.excl || []).includes('micro')) L = L.filter(l => l.micro < 4);
+  if ((d.excl || []).includes('change')) L = L.filter(l => !l.afterChange);
+  return L;
+}
+function gSet(t, wo) {
+  const d = t.data, L = gBase(t), w = wo || d.w, tw = (w.def + w.sec + w.spd) || 1;
+  const rk = arr => { const s = [...arr].sort((a, b) => a - b); return v => s.length > 1 ? s.indexOf(v) / (s.length - 1) : 0.5; };
+  const rd = rk(L.map(l => l.defect)), rs = rk(L.map(l => l.sec / SECMED[l.prod])), rp = rk(L.map(l => l.speedDev));
+  const S = L.map(l => ({ l, s: (w.def * (1 - rd(l.defect)) + w.sec * (1 - rs(l.sec / SECMED[l.prod])) + w.spd * rp(l.speedDev)) / tw })).sort((a, b) => b.s - a.s);
+  const top = S.slice(0, Math.max(5, Math.round(L.length * 0.2))), rem = wo ? [] : (d.removed || []);
+  const G = top.filter(x => !rem.includes(x.l.i)).map(x => x.l), R = L.filter(l => !G.includes(l));
+  return { L, S, top, G, R };
+}
+function gFlags(l, L) {
+  const out = []; if (l.dur < 160) out.push('짧은 로트(160분 미만)');
+  ['crRet', 'coolT', 'speedDev', 'bbT'].forEach(id => { const v = L.map(x => x[id]); if (l[id] < quantile(v, 0.01) || l[id] > quantile(v, 0.99)) out.push('극단값: ' + FM[id].label); });
+  return out;
+}
+/* difference between golden lots and the rest: mean shift (d) and spread (golden lots packed tighter → U-shaped relation) */
+const gDiff = t => { const { L, G, R } = gSet(t); return GFEATS.map(id => { const sd = sdev(L.map(l => l[id])) || 1, d = (mean(G.map(l => l[id])) - mean(R.map(l => l[id]))) / sd, sp = (sdev(R.map(l => l[id])) - sdev(G.map(l => l[id]))) / sd; return { id, f: FM[id], mg: mean(G.map(l => l[id])), mr: mean(R.map(l => l[id])), sg: sdev(G.map(l => l[id])), sr: sdev(R.map(l => l[id])), d, sp, score: Math.max(Math.abs(d), sp) }; }).sort((a, b) => b.score - a.score); };
+function gVerify(t) { const d = t.data, { L } = gSet(t), inR = l => (d.feats || []).every(id => { const r = d.range?.[id]; return !r || (l[id] >= r.lo && l[id] <= r.hi); }); const IN = L.filter(inR), OUT = L.filter(l => !inR(l)); return { L, IN, OUT, inR }; }
+const PG = { key: 'golden', name: '최적 운전 조건 찾기', frame: '골든 배치 7단계', steps: [
+  { title: '좋은 로트 정의', keys: ['w'],
+    q: '이 라인에서 "좋은 로트"란 무엇인가?',
+    how: '불량, 에너지 원단위, 속도 중 무엇을 얼마나 중시할지 비중을 정합니다. 로트마다 세 기준의 순위를 비중대로 더해 상위 20%를 골든 로트 후보로 고릅니다.',
+    crit: '품질을 가장 크게(40% 이상) 두되 에너지와 속도를 함께 넣습니다. 아래 비교표로 비중에 따라 골든 로트가 어떻게 달라지는지 확인합니다.',
+    pit: '불량만 보면 속도를 크게 늦춘 로트가 골든 로트가 됩니다. 원단위는 제품마다 달라서 제품 중앙값 대비로 비교합니다.',
+    init(t, f) { const d = t.data; if (f || !d.w) d.w = { def: 50, sec: 30, spd: 20 }; d.prod ??= 'all'; d.period ??= 'all'; d.excl ??= ['micro', 'change']; },
+    body(t) {
+      const d = t.data, tw = (d.w.def + d.w.sec + d.w.spd) || 1, row = (name, w) => { const { L, G } = gSet(t, w); return `<tr><td>${name}</td><td class="n">${G.length}</td><td class="n">${fmt(mean(G.map(l => l.defect)), 2)}% <span class="muted">(전체 ${fmt(mean(L.map(l => l.defect)), 2)})</span></td><td class="n">${fmt(mean(G.map(l => l.sec / SECMED[l.prod])) * 100, 1)}%</td><td class="n">${sgn(mean(G.map(l => l.speedDev)), 2)} m/min</td></tr>`; };
+      const sl = (k, label) => `<div style="display:grid;grid-template-columns:110px 1fr 60px;gap:10px;align-items:center;margin:4px 0"><span>${label}</span><input type="range" min="0" max="100" step="10" data-k="w.${k}" data-num="1" value="${d.w[k]}"><b class="num">${pct0(d.w[k] / tw)}</b></div>`;
+      return decBox('평가 비중', sl('def', '불량(낮을수록)') + sl('sec', '원단위(낮을수록)') + sl('spd', '속도(빠를수록)')) +
+        `<h4 style="margin:14px 0 4px">비중에 따라 골든 로트가 어떻게 달라지나</h4><table class="t"><thead><tr><th>기준</th><th class="n">골든 로트</th><th class="n">평균 불량률</th><th class="n">원단위(제품 중앙값=100%)</th><th class="n">속도(기준 대비)</th></tr></thead><tbody>
+        ${row('<b>지금 정한 비중</b>', d.w)}${row('불량만 (100·0·0)', { def: 100, sec: 0, spd: 0 })}${row('에너지만 (0·100·0)', { def: 0, sec: 100, spd: 0 })}${row('속도만 (0·0·100)', { def: 0, sec: 0, spd: 100 })}</tbody></table>
+        ${how('한 가지만 중시하면 다른 성과가 나빠지는 것을 볼 수 있습니다. 예를 들어 불량만 보면 속도가 느린 로트가 뽑힙니다. 세 성과가 모두 괜찮은 비중을 고릅니다.')}`;
+    },
+    valid: t => (t.data.w.def + t.data.w.sec + t.data.w.spd) > 0 ? (t.data.w.def < 30 ? '품질 비중이 30% 미만입니다. 품질을 더 중시하세요' : '') : '비중을 정하세요',
+    note(t) { const w = t.data.w, tw = w.def + w.sec + w.spd; return `좋은 로트 = 불량 ${pct0(w.def / tw)} · 원단위 ${pct0(w.sec / tw)} · 속도 ${pct0(w.spd / tw)} 가중 순위 상위 20%`; } },
+  { title: '대상 정하기', keys: ['prod', 'period', 'excl'],
+    q: '어떤 로트를 비교 대상으로 삼을까?',
+    how: '제품, 기간, 제외할 로트를 정합니다. 시스템이 조건이 크게 바뀐 날을 찾아 알려 줍니다.',
+    crit: '대상 로트가 30개 이상이어야 범위를 믿을 수 있습니다. 운전 조건이 크게 바뀐 날이 있으면 그 전후를 섞을지 판단합니다.',
+    pit: '규격 교체 직후 로트나 짧은 정지가 잦은 로트처럼 정상 운전이 아닌 로트가 섞이면 범위가 흐려집니다.',
+    init(t, f) { const d = t.data; if (f) { d.prod = 'all'; d.period = 'all'; d.excl = ['micro', 'change']; } },
+    body(t) {
+      const d = t.data, cp = changePoint('coolT'), cnt = o => gBase({ data: { ...d, ...o } }).length;
+      return `${cp ? `<div class="callout" style="margin-bottom:10px">${md(DAY[cp.day].t)}부터 냉각롤 온도 평균이 ${fmt(cp.a, 1)} → ${fmt(cp.b, 1)}℃로 바뀌었습니다(자동 감지). 전체 기간을 쓰면 바뀌기 전 조건이 섞이고, 바뀐 뒤만 쓰면 로트 수가 줄어듭니다.</div>` : ''}` +
+        decBox('대상', `<div class="grid g3" style="margin:0"><div><div class="muted">제품</div>${['all', ...PKEYS].map(p => inRadio('prod', p, `${prodName(p)} <span class="muted">${cnt({ prod: p })}로트</span>`, d.prod)).join('')}</div>
+          <div><div class="muted">기간</div>${[['all', '전체 30일'], ['before', '냉각롤 조건 변경 전'], ['after', '변경 후(11/19~)']].map(([v, n]) => inRadio('period', v, `${n} <span class="muted">${cnt({ period: v })}로트</span>`, d.period)).join('')}</div>
+          <div><div class="muted">제외</div>${inCheck('excl', 'micro', `짧은 정지 4회 이상 로트 <span class="muted">${LOTS.filter(l => l.micro >= 4).length}개</span>`, d.excl)}${inCheck('excl', 'change', `규격 교체 직후 로트 <span class="muted">${LOTS.filter(l => l.afterChange).length}개</span>`, d.excl)}</div></div>
+          <div style="margin-top:8px">대상 로트 <b>${gBase(t).length}개</b></div>`);
+    },
+    valid: t => gBase(t).length < 30 ? `대상 로트가 ${gBase(t).length}개입니다. 30개 이상이 되도록 범위를 넓히세요` : '',
+    note(t) { const d = t.data; return `대상: ${prodName(d.prod)} · ${{ all: '전체 30일', before: '냉각롤 변경 전', after: '변경 후' }[d.period]} · 제외 ${(d.excl || []).map(x => ({ micro: '짧은 정지 잦은 로트', change: '규격 교체 직후' })[x]).join(', ') || '없음'} → ${gBase(t).length}로트`; } },
+  { title: '골든 로트 검토', keys: ['removed'],
+    q: '자동으로 고른 골든 로트에 이상한 로트는 없나?',
+    how: '점수 순으로 상위 20%를 보여 줍니다. 짧은 로트나 극단값이 있는 로트에는 표시가 붙습니다.',
+    crit: '표시가 붙은 로트는 이유를 보고 뺍니다. 남은 골든 로트가 8개 이상이어야 합니다.',
+    pit: '점수만 믿고 그대로 씁니다. 우연히 좋았던 짧은 로트나 측정 이상 로트가 기준을 왜곡합니다.',
+    init(t, f) { if (f || !t.data.removed) { const { top, L } = gSet({ data: { ...t.data, removed: [] } }); t.data.removed = top.filter(x => gFlags(x.l, L).length).map(x => x.l.i); } },
+    body(t) {
+      const d = t.data, { top, L, G } = gSet(t);
+      return `<table class="t"><thead><tr><th>제외</th><th class="n">순위</th><th>로트</th><th>제품</th><th class="n">점수</th><th class="n">불량률</th><th class="n">원단위(중앙값 대비)</th><th class="n">속도 차</th><th>확인할 점</th></tr></thead><tbody>
+        ${top.map((x, i) => { const fl = gFlags(x.l, L); return `<tr><td><input type="checkbox" data-k="removed" data-num="1" value="${x.l.i}" ${d.removed.includes(x.l.i) ? 'checked' : ''}></td><td class="n">${i + 1}</td><td><a href="javascript:void 0" data-click="lot:${x.l.i}">${x.l.id}</a></td><td>${PROD[x.l.prod].name}</td><td class="n">${fmt(x.s * 100, 0)}</td><td class="n">${fmt(x.l.defect, 2)}%</td><td class="n">${fmt(x.l.sec / SECMED[x.l.prod] * 100, 0)}%</td><td class="n">${sgn(x.l.speedDev, 1)}</td><td>${fl.map(s => badge('warn', s)).join(' ') || '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table>
+        ${how('로트 번호를 누르면 로트 추적에서 시간 흐름을 볼 수 있습니다. 표시가 없더라도 현장에서 특이 사항(시험 생산 등)이 있었던 로트는 뺍니다.')}
+        ${decBox('골든 로트', `자동 선정 ${top.length}개 중 ${d.removed.length}개 제외 → <b>${G.length}개</b> 사용 <span class="muted">· 추천: 표시가 붙은 로트 제외</span>`)}`;
+    },
+    valid: t => gSet(t).G.length < 8 ? '골든 로트가 8개 미만입니다. 제외를 줄이거나 이전 단계에서 대상을 넓히세요' : '',
+    note(t) { const { top, G } = gSet(t); return `골든 로트 ${G.length}개 (자동 선정 ${top.length}개 중 ${top.length - G.length}개 제외)`; } },
+  { title: '조건 차이 찾기', keys: ['feats'],
+    q: '골든 로트는 다른 로트와 무엇이 다른가?',
+    how: '두 가지 차이를 봅니다. 평균 차이는 골든 로트가 더 높게·낮게 운전됐는지, 흩어짐 차이는 골든 로트가 좁은 범위에 모여 있는지입니다. 둘 다 표준편차 배수이고, 큰 쪽을 중요도로 씁니다.',
+    crit: '중요도 0.3 이상인 신호를 2~3개 고릅니다. 운전으로 조정할 수 없는 조건(원료 수분)은 원료 관리 대상으로 따로 표시됩니다.',
+    pit: '평균만 비교합니다. "너무 낮아도 너무 높아도 나쁜" 신호는 평균이 같아 보여도 골든 로트가 가운데에 모여 있습니다. 또 관리 항목이 많으면 현장이 지키지 못합니다.',
+    init(t, f) { if (f || !t.data.feats) { const D = gDiff(t), c = D.filter(x => x.score >= 0.3).slice(0, 3).map(x => x.id); t.data.feats = c.length ? c : [D[0].id]; } },
+    body(t) {
+      const d = t.data, D = gDiff(t);
+      return `<div class="ch" id="wg4" style="height:200px"></div>${how('진한 막대는 평균 차이, 옅은 막대는 흩어짐 차이입니다. 어느 쪽이든 점선(0.3)을 넘으면 의미 있는 차이입니다. 평균 차이가 작아도 흩어짐 차이가 크면 "적정 범위가 있는" 신호입니다.')}
+        <table class="t"><thead><tr><th>관리</th><th>신호</th><th>원천</th><th class="n">평균 골든 / 나머지</th><th class="n">표준편차 골든 / 나머지</th><th class="n">평균 차이</th><th class="n">흩어짐 차이</th><th class="n">중요도</th></tr></thead><tbody>
+        ${D.map(x => `<tr><td><input type="checkbox" data-k="feats" value="${x.id}" ${d.feats.includes(x.id) ? 'checked' : ''}></td><td>${esc(x.f.label)}${x.f.ctrl ? '' : ' <span class="src">원료 관리</span>'}</td><td>${srcTag(x.f.src)}</td><td class="n">${fmt(x.mg, x.f.d)} / ${fmt(x.mr, x.f.d)} ${x.f.unit}</td><td class="n">${fmt(x.sg, x.f.d)} / ${fmt(x.sr, x.f.d)}</td><td class="n">${sgn(x.d, 2)}</td><td class="n">${sgn(x.sp, 2)}</td><td class="n"><b>${fmt(x.score, 2)}</b></td></tr>`).join('')}</tbody></table>
+        ${decBox('관리할 신호', `<b>${d.feats.map(id => esc(FM[id].label)).join(', ') || '없음'}</b> <span class="muted">· 추천: 중요도 0.3 이상 최대 3개</span>`)}`;
+    },
+    after(t) { const D = gDiff(t), on = i => t.data.feats.includes(D[i].id); chart($('wg4'), { cats: D.map(x => x.f.label.replace('카렌다 ', '').replace('(제품 기준 대비)', '')), h: 200, catW: 90, series: [{ type: 'bar', color: i => on(i) ? 'var(--s1)' : '#8f9aa6', data: D.map(x => Math.abs(x.d)), tip: i => `${D[i].f.label}\n평균 차이 ${sgn(D[i].d, 2)}σ` }, { type: 'bar', color: i => on(i) ? '#9dbcf0' : '#d3d8de', data: D.map(x => Math.max(0, x.sp)), tip: i => `${D[i].f.label}\n흩어짐 차이 ${sgn(D[i].sp, 2)}σ (골든 로트가 더 좁게 모임)` }], hl: [{ y: 0.3, dash: '3 3', label: '0.3' }], yIncl: [0], yf: v => fmt(v, 1) }); },
+    valid: t => !t.data.feats?.length ? '관리할 신호를 하나 이상 고르세요' : t.data.feats.length > 4 ? '관리 신호는 4개까지만 고르세요. 많으면 현장이 지키지 못하고 검증도 어려워집니다' : '',
+    note(t) { const D = gDiff(t); return '관리 신호: ' + t.data.feats.map(id => { const x = D.find(y => y.id === id); return `${x.f.label}(평균 ${sgn(x.d, 1)}σ, 흩어짐 ${sgn(x.sp, 1)}σ)`; }).join(', '); } },
+  { title: '권장 범위 정하기', keys: ['range'],
+    q: '각 신호를 어느 범위로 운전할까?',
+    how: '처음 값은 골든 로트의 P5~P95입니다. 막대에서 회색은 전체 로트, 초록은 골든 로트(P10~P90), 검은 테두리는 지금 정한 범위입니다.',
+    crit: '설비 운전 한계 안이어야 합니다. 범위를 바꾸면 다음 단계에서 과거 로트로 검증합니다.',
+    pit: '통계 범위를 그대로 설비 설정에 넣습니다. 설비 설계 한계와 안전 조건은 공정 기술 담당자가 확인합니다.',
+    init(t, f) { const d = t.data, { G } = gSet(t); d.range ??= {}; d.feats.forEach(id => { if (f || !d.range[id]) { const v = G.map(l => l[id]), dg = FM[id].d; d.range[id] = { lo: rnd(quantile(v, 0.05), dg), hi: rnd(quantile(v, 0.95), dg) }; } }); },
+    body(t) {
+      const d = t.data, { L, G } = gSet(t);
+      return `<table class="t"><thead><tr><th>신호</th><th style="width:34%">분포</th><th>권장 범위</th><th class="n">골든 P10~P90</th><th class="n">설비 한계(가정)</th><th>확인</th></tr></thead><tbody>
+        ${d.feats.map(id => { const f = FM[id], r = d.range[id], all = L.map(l => l[id]), gv = G.map(l => l[id]), mn = Math.min(...all), mx = Math.max(...all), sc = v => Math.max(0, Math.min(100, (v - mn) / ((mx - mn) || 1) * 100)), lm = LIMITS[id];
+          const bad = !(r.lo < r.hi) ? '하한 < 상한이어야 함' : lm && (r.lo < lm[0] || r.hi > lm[1]) ? '설비 한계 밖' : '';
+          return `<tr><td>${esc(f.label)}<div class="tag">${esc(f.tag)}</div></td><td><div class="rng"><div style="position:absolute;top:5px;height:6px;left:${sc(quantile(all, .1))}%;width:${sc(quantile(all, .9)) - sc(quantile(all, .1))}%;background:#dfe4ea;border-radius:3px"></div><div style="position:absolute;top:3px;height:10px;left:${sc(quantile(gv, .1))}%;width:${Math.max(1, sc(quantile(gv, .9)) - sc(quantile(gv, .1)))}%;background:var(--s3);opacity:.7;border-radius:3px"></div><div style="position:absolute;top:0;height:16px;left:${sc(r.lo)}%;width:${Math.max(1, sc(r.hi) - sc(r.lo))}%;border:2px solid #1d232a;border-radius:3px"></div></div><div class="muted num" style="font-size:10.5px;display:flex;justify-content:space-between"><span>${fmt(mn, f.d)}</span><span>${fmt(mx, f.d)}</span></div></td>
+            <td class="nw">${inNum(`range.${id}.lo`, r.lo, f.d ? 10 ** -f.d : 1)} ~ ${inNum(`range.${id}.hi`, r.hi, f.d ? 10 ** -f.d : 1)} ${f.unit}</td><td class="n">${fmt(quantile(gv, .1), f.d)} ~ ${fmt(quantile(gv, .9), f.d)}</td><td class="n">${lm ? `${lm[0]} ~ ${lm[1]}` : '—'}</td><td>${bad ? badge('warn', bad) : badge('ok', '가능')}</td></tr>`; }).join('')}</tbody></table>
+        ${how('검은 테두리가 초록 막대와 거의 같으면 골든 로트 범위를 그대로 쓰는 것입니다. 너무 좁으면 다음 단계에서 범위 안 로트가 적게 나옵니다.')}`;
+    },
+    valid(t) { for (const id of t.data.feats) { const r = t.data.range[id], lm = LIMITS[id]; if (!(r.lo < r.hi)) return `${FM[id].label}: 하한이 상한보다 작아야 합니다`; if (lm && (r.lo < lm[0] || r.hi > lm[1])) return `${FM[id].label}: 설비 운전 한계(${lm[0]}~${lm[1]}) 안으로 정하세요`; } return ''; },
+    note: t => t.data.feats.map(id => `${FM[id].label} ${fmt(t.data.range[id].lo, FM[id].d)}~${fmt(t.data.range[id].hi, FM[id].d)}${FM[id].unit}`).join('\n') },
+  { title: '과거 데이터로 검증', keys: ['confirm'],
+    q: '이 범위를 지킨 로트는 실제로 좋았나?',
+    how: '모든 권장 범위를 지킨 과거 로트와 하나라도 벗어난 로트의 성과를 비교합니다.',
+    crit: '범위 안 로트가 10개 이상이고, 불량·원단위가 범위 밖보다 좋아야 합니다. 범위 안 비율이 15% 미만이면 범위가 너무 좁습니다.',
+    pit: '범위 안 로트가 몇 개뿐인데 좋은 결과를 믿습니다. 표본이 적으면 우연일 수 있습니다.',
+    init(t) { t.data.confirm ??= []; },
+    body(t) {
+      const { L, IN, OUT } = gVerify(t), share = IN.length / (L.length || 1), dI = mean(IN.map(l => l.defect)), dO = mean(OUT.map(l => l.defect)), sI = mean(IN.map(l => l.sec / SECMED[l.prod])), sO = mean(OUT.map(l => l.sec / SECMED[l.prod]));
+      const warn = IN.length < 10 ? '범위 안 로트가 10개 미만이라 결과가 우연일 수 있습니다. 범위를 넓혀 보세요.' : share < 0.15 ? '범위 안 비율이 15% 미만입니다. 현장에서 지키기 어려운 범위일 수 있습니다.' : !(dI < dO) ? '범위 안 로트의 불량이 더 낮지 않습니다. 관리 신호를 다시 고르세요.' : '';
+      return `<div class="grid g4" style="margin:0 0 10px">${kpi('범위 안 로트', `${IN.length}개`, `전체 ${L.length}개의 ${pct0(share)}`, '')}${kpi('불량률 안 / 밖', `${fmt(dI, 2)}% / ${fmt(dO, 2)}%`, dI < dO ? `${fmt((1 - dI / dO) * 100, 0)}% 낮음` : '차이 없음', 'QMS')}${kpi('원단위 안 / 밖', `${fmt(sI * 100, 0)}% / ${fmt(sO * 100, 0)}%`, '제품 중앙값 = 100%', 'EMS')}${kpi('속도 차 안 / 밖', `${sgn(mean(IN.map(l => l.speedDev)), 2)} / ${sgn(mean(OUT.map(l => l.speedDev)), 2)}`, 'm/min, 제품 기준 대비', 'Historian')}</div>
+        ${warn ? `<div class="callout" style="border-color:var(--warnfill);background:#fff8e6;margin-bottom:10px">◆ ${warn}</div>` : ''}
+        <div class="ch" id="wg6" style="height:250px"></div>${how('초록 점(범위 안)이 왼쪽 아래(불량 낮고 원단위 낮음)에 모여 있으면 범위가 효과적입니다.')}
+        ${decBox('범위 확정', inCheck('confirm', 'ok', '검증 결과를 확인했고 이 범위를 확정합니다', t.data.confirm))}`;
+    },
+    after(t) { const { L, inR } = gVerify(t); chart($('wg6'), { h: 250, xlabel: '불량률(%)', ylabel: '원단위(제품 중앙값=100%)', series: [{ type: 'scatter', data: L.map(l => ({ x: l.defect, y: l.sec / SECMED[l.prod] * 100, c: inR(l) ? 'var(--s3)' : '#aab3be', op: inR(l) ? 0.9 : 0.55, tip: `${l.id}\n불량 ${fmt(l.defect, 2)}% · 원단위 ${fmt(l.sec / SECMED[l.prod] * 100, 0)}%\n${inR(l) ? '범위 안' : '범위 밖'}`, click: 'lot:' + l.i })) }], xf: v => fmt(v, 1), yf: v => fmt(v, 0) }); },
+    valid(t) { const { IN } = gVerify(t); return IN.length < 5 ? '범위 안 로트가 5개 미만입니다. 범위를 넓히세요' : !(t.data.confirm || []).includes('ok') ? '검증 결과를 확인하고 범위 확정을 체크하세요' : ''; },
+    note(t) { const { L, IN, OUT } = gVerify(t); return `범위 안 로트 ${IN.length}개(${pct0(IN.length / L.length)}): 불량 ${fmt(mean(IN.map(l => l.defect)), 2)}% vs 밖 ${fmt(mean(OUT.map(l => l.defect)), 2)}%, 원단위 ${fmt(mean(IN.map(l => l.sec / SECMED[l.prod])) * 100, 0)}% vs ${fmt(mean(OUT.map(l => l.sec / SECMED[l.prod])) * 100, 0)}%`; } },
+  { title: '운영 반영', keys: ['recalc', 'owner', 'live'],
+    q: '이 범위를 현장에서 어떻게 지키게 할까?',
+    how: '확정한 범위로 실시간 이탈 감시 규칙을 만들고, 지금 운전 값이 범위 안인지 바로 확인합니다. 데이터가 쌓이면 범위를 다시 계산할 주기도 정합니다.',
+    crit: '담당자와 재계산 주기를 정하고, 감시 규칙 등록을 확인해야 과제를 닫을 수 있습니다.',
+    pit: '범위를 한 번 정하고 그대로 둡니다. 원료·설비가 바뀌면 최적 조건도 바뀝니다.',
+    init(t, f) { const d = t.data; if (f || !d.recalc) d.recalc = '월 1회'; d.owner ??= ''; d.live ??= []; },
+    body(t) {
+      const d = t.data, pk = d.prod === 'all' ? 'B' : d.prod, v = id => { const tg = { crRet: 'crRet', coolT: 'coolT', bbT: 'bbT', mxF: 'mxF', wmF: 'wmF', speedDev: 'speed' }[id]; if (!tg) return null; const x = H.values[TAGS[tg][0]]; return x == null ? null : id === 'speedDev' ? x - PROD[pk].spd : x; };
+      return `<table class="t"><thead><tr><th>감시 규칙</th><th class="n">현재 값 (${H.source === 'live' ? 'Historian 실측' : 'Historian 샘플'})</th><th>판정</th></tr></thead><tbody>
+        ${d.feats.map(id => { const f = FM[id], r = d.range[id], x = v(id), st = x == null ? 'none' : (x < r.lo || x > r.hi) ? 'warn' : 'ok'; return `<tr><td>${id === 'moisture' ? 'QMS 입고 시' : id === 'mixTime' ? '배치 완료 시' : 'Historian'} · ${esc(f.label)} ${fmt(r.lo, f.d)}~${fmt(r.hi, f.d)}${f.unit} 벗어나 5분 지속 → 주의<div class="tag">${esc(f.tag)}</div></td><td class="n">${x == null ? '배치·입고 단위' : fmt(x, f.d) + ' ' + f.unit}</td><td>${x == null ? badge('info', '이벤트 시 점검') : badge(st, st === 'warn' ? '범위 밖' : '범위 안')}</td></tr>`; }).join('')}</tbody></table>
+        ${how('지금 값이 범위 밖이면 경보와 함께 "권장 범위로 되돌리라"는 안내가 나갑니다. 현재 작업지시는 MES 샘플(' + PROD[pk].name + ')입니다.')}
+        ${decBox('운영', `<div class="grid g2" style="margin:0"><div><div class="muted">범위 재계산 주기</div>${['월 1회', '분기 1회', '제품·레시피 변경 시'].map(x => inRadio('recalc', x, x, d.recalc)).join('')}</div><div><div style="margin-bottom:6px">담당자 ${inText('owner', d.owner, '이름 또는 부서', 200)}</div>${inCheck('live', 'ok', '감시 규칙을 Historian 경보에 등록함', d.live)}</div></div>`)}`;
+    },
+    valid: t => !String(t.data.owner || '').trim() ? '담당자를 입력하세요' : !(t.data.live || []).includes('ok') ? '감시 규칙 등록을 확인하세요' : '',
+    note: t => `감시 규칙 ${t.data.feats.length}개 등록 · 재계산 ${t.data.recalc} · 담당 ${t.data.owner}` },
+] };
+
+/* ---------- 9.3 Energy saving (ISO 50001 energy review) ---------- */
+const EW = (() => {
+  const xs = DAY.map(D => D.kg / 1000), ys = DAY.map(D => D.kwh), co = ols(xs.map(v => [v]), ys), pred = xs.map(x => co[0] + co[1] * x), res = ys.map((y, i) => y - pred[i]);
+  const r2 = 1 - sum(res.map(r => r * r)) / sum(ys.map(y => (y - mean(ys)) ** 2)), rs = sdev(res);
+  let idleCost = 0, idleKwh = 0, idleMin = 0; const byR = {};
+  STOPS.filter(s => !s.planned && s.m1 - s.m0 >= 30).forEach(s => { let c = 0, k2 = 0; for (let k = s.m0; k < s.m1; k++) { c += E.heat[k] / 60 * PRICE[TOU[k]]; k2 += E.heat[k] / 60; } idleCost += c; idleKwh += k2; idleMin += s.m1 - s.m0; const b = byR[s.reason] ??= { n: 0, min: 0, cost: 0 }; b.n++; b.min += s.m1 - s.m0; b.cost += c; });
+  let maxAll = 0, maxNo = 0; const blocks = [];
+  for (let b = 0; b < Q15.length; b++) { maxAll = Math.max(maxAll, Q15[b]); if (!Q15S[b]) maxNo = Math.max(maxNo, Q15[b]); blocks.push(b); }
+  blocks.sort((a, b) => Q15[b] - Q15[a]); const top = blocks.slice(0, 10);
+  let touKwh = 0, touN = 0; STOPS.filter(s => s.reason === '규격 교체').forEach(s => { let hit = false; for (let k = s.m0; k < Math.min(NMIN, s.m1 + 15); k++) if (TOU[k] === 'P') { touKwh += PW[k] / 60; hit = true; } if (hit) touN++; });
+  let waitCost = 0, waitMin = 0; STOPS.filter(s => s.reason === '원료 대기').forEach(s => { waitMin += s.m1 - s.m0; for (let k = s.m0; k < s.m1; k++) waitCost += PW[k] / 60 * PRICE[TOU[k]]; });
+  const excess = sum(res.filter(r => r > 0)) * AVG_PRICE, cusum = []; res.reduce((a, r, i) => (cusum[i] = a + r, a + r), 0);
+  return { xs, ys, co, pred, res, r2, rs, idleCost, idleKwh, idleMin, byR, maxAll, maxNo, top, touKwh, touN, touSave: touKwh * (PRICE.P - PRICE.L), waitCost, waitMin, excess, cusum };
+})();
+const WASTES = {
+  idle: { name: '멈췄을 때 새는 전력', amt: () => EW.idleCost, desc: () => `30분 이상 비계획 정지 중 롤 가열 ${fmt(EW.idleKwh / 1000, 1)} MWh (${fmt(EW.idleMin / 60, 1)} h)` },
+  peak: { name: '최대수요 피크', amt: () => (EW.maxAll - EW.maxNo) * DEMAND_PRICE, desc: () => `재가동 직후 피크 ${fmt(EW.maxAll, 0)} kW, 재가동 제외 시 ${fmt(EW.maxNo, 0)} kW` },
+  tou: { name: '비싼 시간대 작업', amt: () => EW.touSave, desc: () => `최대부하 시간대에 걸친 규격 교체·재승온 ${EW.touN}회, ${fmt(EW.touKwh, 0)} kWh` },
+  excess: { name: '기준선을 넘긴 날', amt: () => EW.excess, desc: () => `생산량 대비 기준선보다 많이 쓴 날 ${EW.res.filter(r => r > 0).length}일 합계` },
+};
+const MEAS = {
+  idle: { name: '정지 시 롤 가열 대기 모드(설정의 60%)', base: () => EW.idleCost, rate: 40, unit: '절감률 %' },
+  peak: { name: '재가동 순차 기동 (롤 승온 → 15분 뒤 반바리)', base: () => (EW.maxAll - EW.maxNo) * DEMAND_PRICE, rate: 100, unit: '피크 저감 달성률 %' },
+  tou: { name: '규격 교체를 경부하·중간부하 시간대로 이동', base: () => EW.touSave, rate: 70, unit: '이동 가능 비율 %' },
+  excess: { name: '원료 대기 정지 줄이기 (투입 계획 사전 확인)', base: () => EW.waitCost, rate: 50, unit: '정지 감소율 %' },
+};
+const PE = { key: 'energy', name: '에너지 비용 줄이기', frame: 'ISO 50001 에너지 검토 7단계', steps: [
+  { title: '사용 현황', keys: ['seu'],
+    q: '전력을 어디에, 어떤 상태에서 가장 많이 쓰나?',
+    how: '계통별 전력량과, 라인이 운전 중일 때·멈춰 있을 때 쓴 전력을 나눠 봅니다.',
+    crit: '전체의 15% 이상을 쓰는 계통을 주요 에너지 사용처(SEU)로 정합니다.',
+    pit: '총량이 큰 곳만 보면 멈춰 있을 때 새는 전력을 놓칩니다. 상태별 사용량도 함께 봅니다.',
+    init(t, f) { if (f || !t.data.seu) { const tot = sum(COMP.map(([k]) => sum(DAY.map(D => D.comp[k])))); t.data.seu = COMP.filter(([k]) => sum(DAY.map(D => D.comp[k])) / tot >= 0.15).map(([k]) => k); } },
+    body(t) {
+      const tot = sum(COMP.map(([k]) => sum(DAY.map(D => D.comp[k])))); let run = 0, stop = 0, plan = 0; for (let k = 0; k < NMIN; k++) { const v = PW[k] / 60; if (ST[k] > 0) run += v; else if (ST[k] === 0) stop += v; else plan += v; }
+      return `<div class="grid g2" style="margin:0"><div><div class="muted">계통별 30일 전력량(MWh)</div><div class="ch" id="we1" style="height:210px"></div></div><div><div class="muted">라인 상태별 전력량</div>
+        <table class="t" style="margin-top:6px"><thead><tr><th>상태</th><th class="n">전력량</th><th class="n">비중</th></tr></thead><tbody>${[['운전 중', run], ['비계획 정지 중', stop], ['계획 정비 중', plan]].map(([n, v]) => `<tr><td>${n}</td><td class="n">${fmt(v / 1000, 1)} MWh</td><td class="n">${fmt(v / ALL.kwh * 100, 1)}%</td></tr>`).join('')}</tbody></table>
+        <div class="note" style="margin-top:8px">비계획 정지가 운전 시간의 일부인데도 전력은 ${fmt(stop / ALL.kwh * 100, 1)}%를 씁니다. 멈춰 있어도 롤 가열이 켜져 있기 때문입니다.</div></div></div>
+        ${how('막대가 긴 계통이 절감 효과도 큽니다. 다만 "멈춰 있을 때 쓴 전력"은 생산에 기여하지 않으므로 계통 크기와 별개로 봅니다.')}
+        ${decBox('주요 에너지 사용처(SEU)', COMP.map(([k, n]) => inCheck('seu', k, `${n} <span class="muted">${fmt(sum(DAY.map(D => D.comp[k])) / tot * 100, 1)}%</span>`, t.data.seu)).join(''))}`;
+    },
+    after() { chart($('we1'), { cats: COMP.map(c => c[1]), h: 210, catW: 80, series: [{ type: 'bar', color: i => COMP_COLOR[COMP[i][0]], data: COMP.map(([k]) => sum(DAY.map(D => D.comp[k])) / 1000), tip: i => `${COMP[i][1]} ${fmt(sum(DAY.map(D => D.comp[COMP[i][0]])) / 1000, 1)} MWh` }], yIncl: [0] }); },
+    valid: t => t.data.seu?.length ? '' : '주요 사용처를 하나 이상 고르세요',
+    note: t => `주요 에너지 사용처: ${t.data.seu.map(k => COMP.find(c => c[0] === k)[1]).join(', ')}` },
+  { title: '기준선 만들기', keys: ['target'],
+    q: '생산량에 맞는 적정 전력 사용량은 얼마인가?',
+    how: '일별 생산량과 전력량으로 직선 기준선(전력량 = 고정 부하 + 톤당 전력 × 생산량)을 만듭니다. 기준선보다 위에 있는 날이 낭비가 있었던 날입니다.',
+    crit: '설명력(R²)이 0.6 이상이면 기준선으로 씁니다. 원단위 목표는 3~10% 사이에서 정합니다.',
+    pit: '원단위(kWh/t)만 보면 생산량이 적은 날은 고정 부하 때문에 나빠 보입니다. 기준선으로 생산량 영향을 뺍니다.',
+    init(t, f) { if (f || !t.data.target) t.data.target = 5; },
+    body(t) {
+      return `<div class="grid g4" style="margin:0 0 10px">${kpi('고정 부하', fmt(EW.co[0] / 1000, 1) + ' MWh/일', '생산과 무관하게 쓰는 전력', 'EMS')}${kpi('톤당 전력', fmt(EW.co[1], 0) + ' kWh/t', '생산량에 비례하는 전력', 'EMS÷MES')}${kpi('설명력 R²', fmt(EW.r2, 2), EW.r2 >= 0.6 ? '기준선으로 쓸 수 있음' : '설명력 부족 · 변수 추가 필요', '')}${kpi('현재 원단위', fmt(ALL.sec, 0) + ' kWh/t', '30일 평균', '')}</div>
+        <div class="ch" id="we2" style="height:250px"></div>${how('점선이 기준선입니다. 점선 위의 점은 그날 생산량에 비해 전력을 많이 쓴 날입니다. 점선 기울기가 톤당 전력, 세로축과 만나는 높이가 고정 부하입니다.')}
+        ${decBox('원단위 개선 목표', [3, 5, 10].map(v => inRadio('target', v, `${v}% → ${fmt(ALL.sec * (1 - v / 100), 0)} kWh/t`, t.data.target, true)).join(''))}`;
+    },
+    after() { chart($('we2'), { h: 250, xlabel: '생산량(t)', ylabel: '전력량(MWh)', series: [{ type: 'line', color: '#5a6573', dash: '5 4', w: 1.4, data: [Math.min(...EW.xs), Math.max(...EW.xs)].map(x => ({ x, y: (EW.co[0] + EW.co[1] * x) / 1000 })) }, { type: 'scatter', data: DAY.map((D, i) => ({ x: EW.xs[i], y: EW.ys[i] / 1000, c: 'var(--s1)', r: 4, tip: `${md(D.t)}\n생산 ${fmt(EW.xs[i], 1)} t · 전력 ${fmt(EW.ys[i] / 1000, 1)} MWh\n기준선 대비 ${sgn(EW.res[i] / 1000, 2)} MWh` })) }], xf: v => fmt(v, 0), yf: v => fmt(v, 0) }); },
+    valid: t => EW.r2 < 0.6 ? '기준선 설명력이 부족합니다' : '',
+    note: t => `기준선: 전력량 = ${fmt(EW.co[0] / 1000, 2)} MWh + ${fmt(EW.co[1], 0)} kWh/t × 생산량 (R² ${fmt(EW.r2, 2)})\n원단위 목표 ${t.data.target}% 개선 → ${fmt(ALL.sec * (1 - t.data.target / 100), 0)} kWh/t` },
+  { title: '낭비 찾기', keys: ['wastes'],
+    q: '어떤 유형의 낭비가 얼마나 있나?',
+    how: '흔한 낭비 네 가지를 같은 30일 데이터로 금액화했습니다. 각 카드는 서로 다른 시스템을 맞대어 찾은 결과입니다.',
+    crit: '금액이 큰 2개 정도를 먼저 다룹니다. 한 번에 다 하면 효과 검증이 어려워집니다.',
+    pit: '전력량이 큰 설비만 바꾸려 합니다. 운전 방법(대기 모드, 기동 순서, 작업 시간대)으로 줄이는 낭비가 투자 없이 빠릅니다.',
+    init(t, f) { if (f || !t.data.wastes) t.data.wastes = Object.keys(WASTES).sort((a, b) => WASTES[b].amt() - WASTES[a].amt()).slice(0, 2); },
+    body(t) {
+      const ks = Object.keys(WASTES).sort((a, b) => WASTES[b].amt() - WASTES[a].amt());
+      return `<div class="grid g2" style="margin:0">${ks.map(k => `<label class="wcard ${t.data.wastes.includes(k) ? 'on' : ''}"><div style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-k="wastes" value="${k}" ${t.data.wastes.includes(k) ? 'checked' : ''}><b>${WASTES[k].name}</b><span class="sp"></span><b class="num" style="font-size:17px">${won(WASTES[k].amt())}</b></div><div class="note">${WASTES[k].desc()}</div></label>`).join('')}</div>
+        ${how('금액은 30일 기준이며, 이 낭비를 전부 없앴을 때의 크기입니다. 실제 절감은 대책 단계에서 절감률을 곱해 계산합니다.')}
+        ${decBox('다룰 낭비', `<b>${t.data.wastes.map(k => WASTES[k].name).join(', ') || '없음'}</b> <span class="muted">· 추천: 금액 상위 2개</span>`)}`;
+    },
+    valid: t => t.data.wastes?.length ? '' : '다룰 낭비를 하나 이상 고르세요',
+    note: t => t.data.wastes.map(k => `${WASTES[k].name} ${won(WASTES[k].amt())}/30일 — ${WASTES[k].desc()}`).join('\n') },
+  { title: '원인 확인', keys: ['conf'],
+    q: '낭비가 왜, 언제 생기나?',
+    how: '낭비가 생긴 시점을 MES 정지 사유, Historian 운전 상태와 맞대어 봅니다.',
+    crit: '원인을 설명할 수 있는 낭비만 대책으로 넘깁니다. 각 낭비의 확인란을 체크합니다.',
+    pit: '설비 고장처럼 피하기 어려운 정지까지 모두 줄일 수 있다고 봅니다. 사유별로 나눠 봅니다.',
+    init(t) { t.data.conf ??= []; },
+    body(t) {
+      const part = {
+        idle: () => `<table class="t"><thead><tr><th>정지 사유(30분 이상)</th><th class="n">횟수</th><th class="n">시간</th><th class="n">롤 가열 비용</th></tr></thead><tbody>${Object.entries(EW.byR).sort((a, b) => b[1].cost - a[1].cost).map(([r, b]) => `<tr><td>${r}</td><td class="n">${b.n}</td><td class="n">${fmt(b.min / 60, 1)} h</td><td class="n">${won(b.cost)}</td></tr>`).join('')}</tbody></table><div class="note">정지 중 롤 가열 평균 ${fmt(EW.idleKwh / EW.idleMin * 60, 0)} kW — 운전 중과 거의 같습니다. 정지가 길어질 것을 MES 사유로 미리 알 수 있습니다.</div>`,
+        peak: () => `<table class="t"><thead><tr><th>상위 피크(15분)</th><th class="n">수요 전력</th><th>직전 상태</th></tr></thead><tbody>${EW.top.map(b => `<tr><td>${mdhm(T0 + b * 15 * MIN)}</td><td class="n">${fmt(Q15[b], 0)} kW</td><td>${Q15S[b] ? badge('info', '30분 이상 정지 후 재가동') : '정상 운전'}</td></tr>`).join('')}</tbody></table>`,
+        tou: () => `<div class="note">규격 교체 ${STOPS.filter(s => s.reason === '규격 교체').length}회 중 ${EW.touN}회가 최대부하 시간대(11시, 13~18시)에 걸쳤습니다. 교체 직후 롤 재승온과 반바리 기동이 비싼 시간대에 겹칩니다.</div>`,
+        excess: () => `<table class="t"><thead><tr><th>기준선 초과일</th><th class="n">초과</th><th class="n">비가동</th><th>주요 정지 사유</th></tr></thead><tbody>${DAY.map((D, i) => [D, EW.res[i]]).filter(x => x[1] > EW.rs).sort((a, b) => b[1] - a[1]).map(([D, r]) => { const top = Object.entries(D.stopBy).sort((a, b) => b[1] - a[1])[0]; return `<tr class="click" data-click="day:${D.d}"><td>${md(D.t)}</td><td class="n">${sgn(r / 1000, 1)} MWh</td><td class="n">${fmt(D.stopMin / 60, 1)} h</td><td>${top ? `${top[0]} ${fmt(top[1] / 60, 1)} h` : '—'}</td></tr>`; }).join('')}</tbody></table>`,
+      };
+      return t.data.wastes.map(k => `<div class="cand"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="font-size:14px">${WASTES[k].name}</b><span class="sp"></span>${inCheck('conf', k, '원인을 확인함', t.data.conf)}</div>${part[k]()}</div>`).join('') +
+        how('표에서 같은 사유가 반복되면 그것이 대책의 대상입니다. 날짜를 누르면 그날의 15분 수요 그래프로 이동합니다.');
+    },
+    valid: t => t.data.wastes.every(k => t.data.conf.includes(k)) ? '' : '다룰 낭비마다 원인 확인을 체크하세요',
+    note: t => t.data.wastes.map(k => `${WASTES[k].name}: 원인 확인`).join('\n') + (t.data.wastes.includes('idle') ? `\n정지 중 롤 가열 주요 사유: ${Object.entries(EW.byR).sort((a, b) => b[1].cost - a[1].cost).slice(0, 2).map(x => x[0]).join(', ')}` : '') },
+  { title: '대책 세우기', keys: ['measures', 'rate', 'owner'],
+    q: '무엇을 바꾸면 얼마나 줄어드나?',
+    how: '낭비마다 운전 방법을 바꾸는 대책을 제시합니다. 절감률은 가정이며 직접 바꿀 수 있습니다.',
+    crit: '투자 없이 운전 방법으로 할 수 있는 대책부터 고릅니다. 담당자를 정해야 다음으로 갑니다.',
+    pit: '가정한 절감률을 실제 효과로 착각합니다. 다음 단계의 검증으로 확인합니다.',
+    init(t, f) { const d = t.data; if (f || !d.measures) d.measures = [...d.wastes]; d.rate ??= {}; Object.keys(MEAS).forEach(k => { if (f || d.rate[k] == null) d.rate[k] = MEAS[k].rate; }); d.owner ??= ''; },
+    body(t) {
+      const d = t.data, sv = k => MEAS[k].base() * d.rate[k] / 100;
+      return `<table class="t"><thead><tr><th>적용</th><th>대책</th><th>대상 낭비</th><th>가정</th><th class="n">예상 절감(월)</th></tr></thead><tbody>
+        ${Object.keys(MEAS).map(k => `<tr><td><input type="checkbox" data-k="measures" value="${k}" ${d.measures.includes(k) ? 'checked' : ''}></td><td>${MEAS[k].name}</td><td>${WASTES[k].name}</td><td class="nw">${MEAS[k].unit} ${inNum(`rate.${k}`, d.rate[k], 5)}</td><td class="n">${won(sv(k))}</td></tr>`).join('')}</tbody></table>
+        <div class="grid g3" style="margin-top:12px">${kpi('선택한 대책 절감(월)', won(sum(d.measures.map(sv))), '시연용 가상 단가 기준', '')}${kpi('전력 비용 대비', fmt(sum(d.measures.map(sv)) / ALL.cost * 100, 1) + '%', `30일 전력 비용 ${won(ALL.cost)}`, '')}${kpi('원단위 목표', `${d.target}%`, `${fmt(ALL.sec * (1 - d.target / 100), 0)} kWh/t`, '')}</div>
+        ${how('대상 낭비에서 고르지 않은 대책도 함께 볼 수 있습니다. 절감률을 낮게 잡아도 효과가 남는 대책이 우선입니다.')}
+        ${decBox('담당', `담당자 ${inText('owner', d.owner, '이름 또는 부서', 200)}`)}`;
+    },
+    valid: t => !t.data.measures?.length ? '대책을 하나 이상 고르세요' : !String(t.data.owner || '').trim() ? '담당자를 입력하세요' : '',
+    note: t => t.data.measures.map(k => `${MEAS[k].name}: 월 ${won(MEAS[k].base() * t.data.rate[k] / 100)} (${MEAS[k].unit} ${t.data.rate[k]})`).join('\n') + `\n담당 ${t.data.owner}` },
+  { title: '절감량 검증 방법', keys: ['mvPeriod', 'mvCrit'],
+    q: '대책 효과를 어떻게 확인할까?',
+    how: '기준선이 예측한 전력량과 실제 전력량의 차이를 날마다 누적(CUSUM)합니다. 선이 내려가면 기준선보다 덜 쓰고 있다는 뜻입니다.',
+    crit: '대책 적용일 이후 누적선의 기울기가 아래로 꺾이면 절감이 시작된 것입니다. 검증 기간과 판정 기준을 미리 정해 둡니다(ISO 50015·IPMVP 방식).',
+    pit: '대책 후 전력량이 줄었다고 바로 효과로 봅니다. 생산량이 줄어도 전력량은 줄어듭니다. 기준선으로 생산량 영향을 뺀 값을 봅니다.',
+    init(t, f) { const d = t.data; if (f || !d.mvPeriod) d.mvPeriod = '4주'; if (f || !d.mvCrit) d.mvCrit = '예상 절감의 50% 이상'; },
+    body(t) {
+      const mi = EW.cusum.indexOf(Math.min(...EW.cusum)), rise = EW.cusum.at(-1) - EW.cusum[mi];
+      return `<div class="ch" id="we6" style="height:240px"></div>${how(`지금까지 30일 누적은 ${sgn(EW.cusum.at(-1) / 1000, 1)} MWh입니다(기준선은 이 30일로 만들었으므로 끝은 0 근처). 앞으로 대책을 적용한 날에 세로선을 긋고, 그 뒤 선의 기울기를 봅니다.`)}
+        ${rise > 2 * EW.rs ? `<div class="callout" style="margin-bottom:8px">이미 보이는 신호: ${md(DAY[mi].t)} 이후 누적선이 ${fmt(rise / 1000, 1)} MWh 올라갔습니다. 그 뒤로 생산량에 비해 전력을 더 쓰는 날이 이어진다는 뜻입니다. 반바리 배치당 전력이 꾸준히 오르는 것과 겹칩니다(개선 제안 R8).</div>` : ''}
+        ${decBox('검증 계획', `<div class="grid g2" style="margin:0"><div><div class="muted">검증 기간</div>${['4주', '8주'].map(v => inRadio('mvPeriod', v, v, t.data.mvPeriod)).join('')}</div><div><div class="muted">판정 기준</div>${['예상 절감의 50% 이상', '기준선 대비 3% 이상 절감'].map(v => inRadio('mvCrit', v, v, t.data.mvCrit)).join('')}</div></div>`)}`;
+    },
+    after() { const c = DAY.map(D => md(D.t)); chart($('we6'), { cats: c, h: 240, ylabel: '누적 차이(MWh) = 실제 − 기준선', series: [{ type: 'line', color: 'var(--s1)', data: EW.cusum.map(v => v / 1000), dots: true, tip: i => `${c[i]} 누적 ${sgn(EW.cusum[i] / 1000, 2)} MWh\n그날 ${sgn(EW.res[i] / 1000, 2)} MWh` }], hl: [{ y: 0 }], yf: v => fmt(v, 0) }); },
+    valid: t => t.data.mvPeriod && t.data.mvCrit ? '' : '검증 기간과 기준을 고르세요',
+    note: t => `검증: 기준선 대비 누적 차이(CUSUM) · ${t.data.mvPeriod} · 판정 기준 ${t.data.mvCrit}` },
+  { title: '관리 체계', keys: ['std'],
+    q: '줄인 상태를 어떻게 유지할까?',
+    how: '앞 단계 결정으로 목표, 알림 규칙, 정기 검토 항목을 만들었습니다. 각 시스템에 반영했는지 확인합니다.',
+    crit: '모든 항목을 반영해야 과제를 닫을 수 있습니다.',
+    pit: '한 번 줄이고 끝냅니다. 원단위는 월마다 기준선과 비교해야 다시 늘어나는 것을 잡습니다.',
+    init(t) { t.data.std ??= []; },
+    body(t) { const it = eStd(t); return decBox('반영 확인', it.map((s, i) => inCheck('std', i, esc(s), t.data.std, true)).join('')); },
+    valid: t => (t.data.std || []).length < eStd(t).length ? '모든 항목의 반영을 확인하세요' : '',
+    note: t => eStd(t).join('\n') },
+] };
+function eStd(t) {
+  const d = t.data, out = [`EMS 목표 · 원단위 ${fmt(ALL.sec * (1 - d.target / 100), 0)} kWh/t (${d.target}% 개선)`];
+  if (d.measures.includes('idle')) out.push('MES → EMS 알림 · 비계획 정지 30분 이상 예상 시 롤 가열 대기 모드 안내');
+  if (d.measures.includes('peak')) out.push(`EMS 경보 · 15분 수요 ${fmt(EW.maxNo, 0)} kW 초과 예상 시 · 재가동 순서 안내`);
+  if (d.measures.includes('tou')) out.push('생산 계획 · 최대부하 시간대(11시, 13~18시) 규격 교체 표시');
+  if (d.measures.includes('excess')) out.push('MES 작업지시 · 투입 원료 사전 확인 항목 추가');
+  out.push(`월간 에너지 검토 · 기준선 대비 누적 절감량(CUSUM)과 원단위 · 담당 ${d.owner}`);
+  return out;
+}
+const PROCS = { quality: PQ, golden: PG, energy: PE };
+
+/* ---------- 9.4 Task engine and views ---------- */
+function newTask(type, opt = {}) {
+  const n = TASKS.reduce((a, t) => Math.max(a, +t.id.slice(1) || 0), 0) + 1, P = PROCS[type], start = opt.step || 0;
+  const t = { id: 'T' + n, type, step: start, done: [], data: { ...(opt.data || {}) }, quiz: {}, practice: !!opt.practice, title: opt.title || P.name, created: new Date().toLocaleString('ko-KR') };
+  for (let i = 0; i <= start; i++) { P.steps[i].init?.(t, false); if (i < start) t.done.push(i); }
+  TASKS.unshift(t); touch(t); return t;
+}
+const openTask = id => setView('task', { task: id });
+function clearAfter(t, i) { const P = PROCS[t.type]; P.steps.slice(i + 1).forEach((s, j) => { (s.keys || []).forEach(k => delete t.data[k]); delete t.quiz[i + 1 + j]; }); t.done = t.done.filter(x => x <= i); }
+function stepState(t) { const S = PROCS[t.type].steps[t.step], err = S.valid(t), qz = t.practice && S.quiz ? S.quiz(t) : null; return { S, err, qz, needQuiz: qz && t.quiz[t.step] == null }; }
+function footHtml(t) {
+  const P = PROCS[t.type], { err, needQuiz } = stepState(t), last = t.step === P.steps.length - 1;
+  return `<span class="${err || needQuiz ? 'werr' : 'wok'}">${err ? '◆ ' + esc(err) : needQuiz ? '◆ 왼쪽 연습 문제에 먼저 답하세요' : '— 다음 단계로 갈 수 있습니다'}</span><span class="sp"></span>
+    <button class="btn" data-nav="prev" ${t.step ? '' : 'disabled'}>이전</button><button class="btn" data-nav="rec" title="이 단계의 선택을 시스템 추천값으로 되돌립니다">추천대로</button>
+    <button class="btn pri" data-nav="next" ${err || needQuiz ? 'disabled' : ''}>${last ? '과제 완료 · 개선 보고서' : '다음: ' + P.steps[t.step + 1].title} →</button>`;
+}
+function vTask(el) {
+  const t = TASKS.find(x => x.id === UI.task); if (!t) { UI.view = 'home'; return vHome(el); }
+  const P = PROCS[t.type]; P.steps[t.step].init?.(t, false);
+  const { S, qz } = stepState(t), qa = t.quiz[t.step], reach = Math.max(t.step, ...t.done.map(x => x + 1));
+  el.innerHTML = `<div class="vh"><h2>${esc(t.title)}</h2>${t.practice ? badge('info', '연습 과제') : ''}<p>${P.frame} · ${t.id}${t.finished ? ' · 완료' : ''}</p><span class="sp"></span><button class="btn" data-go="home">과제 목록</button><button class="btn" data-nav="report">개선 보고서 보기</button></div>
+    <div class="stepper">${P.steps.map((s, i) => `<button data-step="${i}" class="${i === t.step ? 'on' : ''} ${t.done.includes(i) ? 'done' : ''}" ${i <= reach ? '' : 'disabled'}><b>${t.done.includes(i) && i !== t.step ? '✓' : i + 1}</b><span>${s.title}</span></button>`).join('')}</div>
+    <div class="wz">
+      <aside class="pnl guide">
+        <div class="gq"><small>${t.step + 1}단계 · 이 단계의 질문</small><b>${S.q}</b></div>
+        <dl><dt>보는 법</dt><dd>${S.how}</dd><dt>판단 기준</dt><dd>${S.crit}</dd><dt>흔한 실수</dt><dd>${S.pit}</dd></dl>
+        ${qz ? `<div class="quiz"><h4>연습 문제</h4><p style="margin:0 0 4px">${esc(qz.q)}</p>${qz.opts.map((o, i) => `<label class="opt ${qa != null ? (i === qz.ans ? 'right' : i === qa ? 'wrong' : '') : ''}"><input type="radio" name="qz" data-quiz="${i}" ${qa === i ? 'checked' : ''} ${qa != null ? 'disabled' : ''}><span>${esc(o)}</span></label>`).join('')}${qa != null ? `<div class="qfb"><b>${qa === qz.ans ? '맞습니다.' : `정답은 "${esc(qz.opts[qz.ans])}"입니다.`}</b> ${esc(qz.why)}</div>` : ''}</div>` : ''}
+        <div class="notes"><h4>분석 노트 <small class="muted">단계마다 결정이 쌓여 보고서가 됩니다</small></h4>${t.step ? P.steps.slice(0, t.step).map((s, i) => t.done.includes(i) ? `<div class="nt"><b>${i + 1}. ${s.title}</b><p>${esc(s.note(t))}</p></div>` : '').join('') : '<div class="muted" style="font-size:12px">아직 없습니다.</div>'}</div>
+      </aside>
+      <section class="pnl"><div class="pb" id="wbody">${S.body(t)}</div><div class="wfoot" id="wfoot">${footHtml(t)}</div></section>
+    </div>`;
+  S.after?.(t);
+  el.onclick = e => {
+    const st = e.target.closest('[data-step]'); if (st && !st.disabled) { t.step = +st.dataset.step; touch(t); return render(); }
+    const nv = e.target.closest('[data-nav]')?.dataset.nav; if (!nv) return;
+    if (nv === 'report') return setView('report', { task: t.id });
+    if (nv === 'prev') { t.step--; touch(t); return render(); }
+    if (nv === 'rec') { S.init?.(t, true); clearAfter(t, t.step); touch(t); return render(); }
+    if (nv === 'next') { const s = stepState(t); if (s.err || s.needQuiz) return; if (!t.done.includes(t.step)) t.done.push(t.step); if (t.step === P.steps.length - 1) { t.finished = true; touch(t); return setView('report', { task: t.id }); } t.step++; touch(t); render(); $('main').scrollTop = 0; }
+  };
+  el.onchange = e => {
+    const x = e.target;
+    if (x.dataset.quiz != null) { t.quiz[t.step] = +x.dataset.quiz; touch(t); return render(); }
+    const k = x.dataset.k; if (!k || x.dataset.nr) return;
+    let v = x.type === 'checkbox' ? null : x.dataset.num ? Number(x.value) : x.value;
+    if (x.type === 'checkbox') { const val = x.dataset.num ? Number(x.value) : x.value, arr = [...(getK(t.data, k) || [])]; v = x.checked ? [...new Set([...arr, val])] : arr.filter(a => a !== val); }
+    setK(t.data, k, v); clearAfter(t, t.step); touch(t); const top = $('main').scrollTop; render(); $('main').scrollTop = top;
+  };
+  el.oninput = e => { const x = e.target; if (!x.dataset.nr || !x.dataset.k) return; setK(t.data, x.dataset.k, x.value); touch(t); $('wfoot').innerHTML = footHtml(t); };
+}
+function vHome(el) {
+  const sevenLoss = ALL.loss, wasteSum = sum(Object.values(WASTES).map(w => w.amt()));
+  const goals = [
+    ['quality', '불량 줄이기', 'QC 스토리 7단계: 주제 → 현상 → 원인 후보 → 원인 확인 → 대책 → 효과 → 표준화', `30일 불량 손실 ${won(sevenLoss)}`, '처음이라면 연습 과제부터'],
+    ['golden', '최적 운전 조건 찾기', '골든 배치 7단계: 좋은 로트 정의 → 대상 → 골든 로트 검토 → 조건 차이 → 권장 범위 → 검증 → 운영 반영', `최적 범위 밖 로트 ${GOLD.all.OUT.length}개 / ${LOTS.length}개`, '숙련자 노하우를 기준으로 남김'],
+    ['energy', '에너지 비용 줄이기', 'ISO 50001 에너지 검토 7단계: 사용 현황 → 기준선 → 낭비 찾기 → 원인 확인 → 대책 → 검증 방법 → 관리', `낭비 추정 30일 ${won(wasteSum)}`, '투자 없이 운전 방법부터'],
+  ];
+  el.innerHTML = vh('개선 과제', '무엇을 하고 싶은지 고르면 단계마다 할 일과 판단 기준을 안내합니다. 결정이 쌓여 개선 보고서가 됩니다') +
+    `<div class="grid g4">${goals.map(([k, n, s, v, h]) => `<div class="goal"><h3>${n}</h3><div class="v num">${v}</div><div class="steps">${s}</div><div class="muted" style="font-size:12px">${h}</div><div style="margin-top:auto;display:flex;gap:6px"><button class="btn pri" data-new="${k}">시작</button>${k === 'quality' ? '<button class="btn" data-new="practice">연습 과제로 시작</button>' : ''}</div></div>`).join('')}
+      <div class="goal" style="background:#fbfcfd"><h3>정지 손실 줄이기</h3><div class="v num">짧은 정지 ${fmt(sum(LOTS.map(l => l.micro)))}회</div><div class="steps">단계 과정은 2차 예정입니다. 지금은 설비 효율 화면에서 손실 구조를 볼 수 있습니다.</div><div style="margin-top:auto"><button class="btn" data-go="oee">설비 효율 보기</button></div></div></div>
+    <section class="pnl" style="margin-bottom:12px"><h3>이렇게 진행합니다</h3><div class="howto">
+      <div><b>① 목적 고르기</b><span>불량·조건·에너지 중 지금 풀 문제를 고릅니다. 카드의 금액이 지금 걸려 있는 돈입니다.</span></div>
+      <div><b>② 단계마다 안내 읽기</b><span>왼쪽에 이 단계의 질문, 보는 법, 판단 기준, 흔한 실수가 나옵니다.</span></div>
+      <div><b>③ 결정하기</b><span>시스템이 추천값을 미리 골라 둡니다. 바꿔도 되고, 판단 기준을 채워야 다음으로 넘어갑니다.</span></div>
+      <div><b>④ 보고서 받기</b><span>단계별 결정과 근거가 분석 노트로 쌓여 한 장짜리 개선 보고서가 됩니다.</span></div></div></section>
+    <section class="pnl"><h3>내 과제 <small>${TASKS.length}개 · 이 브라우저에 저장</small></h3>
+      ${TASKS.length ? `<table class="t"><thead><tr><th>과제</th><th>과정</th><th>진행</th><th>담당</th><th>최근 수정</th><th></th></tr></thead><tbody>${TASKS.map(t => { const P = PROCS[t.type]; return `<tr><td><b>${esc(t.title)}</b> ${t.practice ? badge('info', '연습') : ''}<div class="muted" style="font-size:11.5px">${t.id} · ${esc(t.created)}</div></td><td>${P.frame}</td><td style="min-width:180px"><div style="display:flex;gap:6px;align-items:center"><div class="bar" style="flex:1"><i style="width:${t.done.length / P.steps.length * 100}%"></i></div><span class="num">${t.done.length}/${P.steps.length}</span></div><div class="muted" style="font-size:11.5px">${t.finished ? '완료' : `${t.step + 1}단계 ${P.steps[t.step].title}`}</div></td><td>${esc(t.data.owner || '—')}</td><td class="nw">${esc(t.updated || '')}</td><td class="nw"><button class="btn sm pri" data-open="${t.id}">${t.finished ? '보기' : '이어 하기'}</button> <button class="btn sm" data-rep="${t.id}">보고서</button> <button class="btn sm" data-del="${t.id}">삭제</button></td></tr>`; }).join('')}</tbody></table>`
+        : '<div class="pb muted">아직 과제가 없습니다. 위에서 목적을 고르거나, 개선 제안 화면에서 "과제로 검토하기"를 누르세요.</div>'}</section>`;
+  el.onclick = e => {
+    const nw = e.target.closest('[data-new]')?.dataset.new; if (nw) { const t = nw === 'practice' ? newTask('quality', { practice: true, title: '연습: 불량 원인 찾기' }) : newTask(nw); return openTask(t.id); }
+    const op = e.target.closest('[data-open]')?.dataset.open; if (op) return openTask(op);
+    const rp = e.target.closest('[data-rep]')?.dataset.rep; if (rp) return setView('report', { task: rp });
+    const db = e.target.closest('[data-del]'); if (!db) return;
+    if (!db.dataset.armed) { db.dataset.armed = '1'; db.textContent = '한 번 더 누르면 삭제'; db.classList.add('pri'); setTimeout(() => { if (db.isConnected) { delete db.dataset.armed; db.textContent = '삭제'; db.classList.remove('pri'); } }, 4000); return; }
+    const dl = db.dataset.del; TASKS = TASKS.filter(x => x.id !== dl); saveTasks(); if (UI.task === dl) UI.task = null; renderNav(); render();
+  };
+}
+function vReport(el) {
+  const t = TASKS.find(x => x.id === UI.task); if (!t) { UI.view = 'home'; return vHome(el); }
+  const P = PROCS[t.type];
+  el.innerHTML = `<div class="vh noprint"><h2>개선 보고서</h2><p>분석 노트로 자동 작성 · ${EMBED ? '인쇄·PDF 저장은 내려받은 HTML 파일을 브라우저에서 직접 열어 사용하세요' : '인쇄 창에서 "PDF로 저장"을 고르면 파일로 받을 수 있습니다'}</p><span class="sp"></span><button class="btn" data-open="${t.id}">과제로 돌아가기</button>${EMBED ? '' : '<button class="btn pri" id="btnPrint">인쇄 · PDF 저장</button>'}</div>
+    <div class="a3"><div style="display:flex;align-items:flex-end;gap:16px;border-bottom:3px solid var(--ink);padding-bottom:8px"><div><div class="muted">${P.frame} · ${t.id}${t.practice ? ' · 연습 과제' : ''}</div><h1>${esc(t.title)}</h1></div><span class="sp"></span>
+      <dl class="meta"><dt>담당</dt><dd>${esc(t.data.owner || '—')}</dd><dt>시작</dt><dd>${esc(t.created)}</dd><dt>진행</dt><dd>${t.done.length}/${P.steps.length}단계${t.finished ? ' · 완료' : ''}</dd><dt>구분</dt><dd>시연용 · 샘플 데이터</dd></dl></div>
+      <div class="a3g">${P.steps.map((s, i) => `<section><h3>${i + 1}. ${s.title}</h3>${t.done.includes(i) ? `<p>${esc(s.note(t))}</p>` : '<p class="muted">진행 전</p>'}${i === 3 && t.done.includes(3) ? '<div class="ch" id="rpc" style="height:170px;padding:4px 0 0"></div>' : ''}</section>`).join('')}
+        <section><h3>근거와 한계</h3><p>${esc(`데이터: Historian·MES·QMS·EMS 30일(${md(T0)}~${md(T1 - 1)}), 로트 ${LOTS.length}개. ${ENGINE}.\n통계적 관련성은 원인을 확정하지 않으며, 원인 채택과 범위 확정은 담당자가 현장 확인 후 결정했습니다. 금액은 시연용 가상 단가와 가정(회복률·절감률)을 쓴 추정입니다.`)}</p></section></div></div>`;
+  if ($('btnPrint')) $('btnPrint').onclick = () => print();
+  el.onclick = e => { const op = e.target.closest('[data-open]')?.dataset.open; if (op) openTask(op); };
+  const c = $('rpc'); if (!c) return;
+  if (t.type === 'quality') { const id = adopted(t)[0] || t.data.cands?.[0]; if (id) { const x = factorRank(qLots(t), t.data.defType).find(r => r.f.id === id); chart(c, { cats: x.B.map(b => b.label), h: 170, catW: 70, ylabel: `${x.f.label} 구간별 ${DEF_TYPES[t.data.defType]}(%)`, series: [{ type: 'bar', color: 'var(--s1)', data: x.B.map(b => b.mean) }], yIncl: [0], yf: v => fmt(v, 1) }); } }
+  if (t.type === 'golden') { const D = gDiff(t); chart(c, { cats: D.map(x => x.f.label.replace('카렌다 ', '').replace('(제품 기준 대비)', '')), h: 170, catW: 80, ylabel: '골든 로트와 나머지의 차이(중요도, σ)', series: [{ type: 'bar', color: i => (t.data.feats || []).includes(D[i].id) ? 'var(--s1)' : '#aab3be', data: D.map(x => x.score) }], yIncl: [0], yf: v => fmt(v, 1) }); }
+  if (t.type === 'energy') { const ks = t.data.wastes || []; chart(c, { cats: ks.map(k => WASTES[k].name), h: 170, catW: 90, ylabel: '낭비 금액(30일, 만 원)', series: [{ type: 'bar', color: 'var(--s2)', data: ks.map(k => WASTES[k].amt() / 1e4) }], yIncl: [0] }); }
+}
+
+/* =========================================================================
+ * 10. Boot
+ * ========================================================================= */
+$('period').textContent = `분석 기간 ${md(T0)} ~ ${md(T1 - 1)} · 로트 ${LOTS.length}개`;
+renderNav(); renderChips(); render(); pollLive();
+setInterval(pollLive, 10000);
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+</script>
+
+</body></html>

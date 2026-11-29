@@ -8,6 +8,7 @@ import type { TemplateProps } from '../shell/ScreenHost';
 import { Energy } from './demo/Energy';
 import { Factor } from './demo/Factor';
 import { Golden } from './demo/Golden';
+import { HtmlPage } from './demo/HtmlPage';
 import { Investigate } from './demo/Investigate';
 import { Qna } from './demo/Qna';
 import { TagMeta } from './demo/TagMeta';
@@ -31,7 +32,8 @@ const SCREENS: Record<string, ComponentType<DemoScreenProps>> = {
   'demo/spec': Spec,
   'demo/investigate': Investigate,
   'demo/qna': Qna,
-  'demo/tag-meta': TagMeta
+  'demo/tag-meta': TagMeta,
+  'demo/html': HtmlPage
 };
 
 export default function ExceptionScreen(props: TemplateProps) {

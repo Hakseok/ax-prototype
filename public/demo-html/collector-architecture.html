@@ -1,0 +1,1295 @@
+<!doctype html><html><head><script data-ax-guard>
+(() => {
+  'use strict';
+  // ax-prototype D-86: original draft page, real server connection disabled.
+  const blocked = (u) => {
+    try {
+      const url = new URL(String(u && u.url ? u.url : u), location.href);
+      if (url.protocol === 'data:' || url.protocol === 'blob:') return false;
+      return url.origin !== location.origin || /^\/(hist|sys)\//.test(url.pathname);
+    } catch { return true; }
+  };
+  const fail = () => Promise.reject(new TypeError('ax-prototype: 원본 시안의 실제 서버 연결은 꺼져 있습니다'));
+  const f = window.fetch.bind(window);
+  window.fetch = (input, init) => (blocked(input) ? fail() : f(input, init));
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+    if (blocked(u)) throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다');
+    return open.call(this, m, u, ...rest);
+  };
+  window.WebSocket = function () { throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다'); };
+  if (navigator.sendBeacon) navigator.sendBeacon = () => false;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('dcsPoc.')) localStorage.removeItem(k); } catch { /* storage blocked */ }
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { if (this.id === 'connDlg') return; return show.call(this); };
+  const css = document.createElement('style');
+  css.textContent = '#connDlg,#btnConn,[data-act="conn"],[data-m="conn"]{display:none!important}';
+  document.documentElement.appendChild(css);
+})();
+</script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Historian Collector 구성도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 레이아웃: 제어실 기술 문서 — 왼쪽 고정 목차 + 본문 단일 컬럼, 구성도는 가로 스크롤 상자 안에 */
+:root {
+  --bg: #f3f6f7;
+  --surface: #ffffff;
+  --ink: #18232a;
+  --muted: #56646d;
+  --line: #d3dce0;
+  --accent: #0b6f79;
+  --accent-soft: #dcf0f1;
+  --warn: #9a5b00;
+  --warn-soft: #fbedd5;
+  --bad: #a8231b;
+  --bad-soft: #fbe3e0;
+  --ok: #286c2c;
+  --ok-soft: #e1f0e2;
+  --zone-cloud: #e6eef4;
+  --zone-wan: #eef1f3;
+  --zone-it: #f6f8f9;
+  --zone-ot: #eef3e7;
+  --lossless: #6a4bbd;
+  --sub-bg: #0f1518;
+  --sub-fg: #eef3f5;
+  --sub-muted: #a9b6bd;
+  --font-body: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10171a; --surface: #172025; --ink: #e2e9ec; --muted: #98a6ad; --line: #2a373d;
+    --accent: #45b3bd; --accent-soft: #14343a; --warn: #e2a648; --warn-soft: #3a2b11;
+    --bad: #ef7b70; --bad-soft: #3e1c19; --ok: #72c276; --ok-soft: #1b321e;
+    --zone-cloud: #18262e; --zone-wan: #1a2226; --zone-it: #192226; --zone-ot: #1b261c;
+    --lossless: #a993f0; --sub-bg: #070b0d; --sub-fg: #eef3f5; --sub-muted: #a9b6bd;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10171a; --surface: #172025; --ink: #e2e9ec; --muted: #98a6ad; --line: #2a373d;
+  --accent: #45b3bd; --accent-soft: #14343a; --warn: #e2a648; --warn-soft: #3a2b11;
+  --bad: #ef7b70; --bad-soft: #3e1c19; --ok: #72c276; --ok-soft: #1b321e;
+  --zone-cloud: #18262e; --zone-wan: #1a2226; --zone-it: #192226; --zone-ot: #1b261c;
+  --lossless: #a993f0; --sub-bg: #070b0d; --sub-fg: #eef3f5; --sub-muted: #a9b6bd;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+/* 데이터 흐름 프레젠테이션 */
+.player { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); display: grid; }
+.stage-wrap { overflow-x: auto; }
+.stage-wrap canvas { display: block; width: 100%; min-width: 640px; aspect-ratio: 1000 / 560; }
+.subtitle { background: var(--sub-bg); color: var(--sub-fg); padding: 0.95rem 1.2rem 0.9rem; display: grid; gap: 0.3rem; min-height: 8.6rem; align-content: start; }
+.subtitle .sub-step { font-family: var(--font-mono); font-size: 0.76rem; color: var(--sub-muted); letter-spacing: 0.06em; }
+.subtitle b { font-size: 1.12rem; line-height: 1.45; }
+.subtitle p { color: var(--sub-fg); opacity: 1; font-size: 0.97rem; line-height: 1.65; max-width: 80ch; }
+.subtitle .progress { height: 3px; background: rgba(255,255,255,0.14); border-radius: 2px; margin-top: 0.35rem; overflow: hidden; }
+.subtitle .progress i { display: block; height: 100%; width: 0; background: var(--sub-muted); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--line); }
+.controls button { font: inherit; font-size: 0.88rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 0.3rem 0.8rem; cursor: pointer; }
+.controls button:hover { border-color: var(--accent); }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.controls button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.scene-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
+.scene-chips button { font-size: 0.78rem; padding: 0.15rem 0.55rem; border-radius: 999px; }
+.scene-chips button[aria-current="step"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0 1rem 0.85rem; font-size: 0.82rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body);
+  font-size: 15.5px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.3; margin: 0; }
+h2 { font-size: 1.55rem; font-weight: 700; }
+h3 { font-size: 1.08rem; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
+
+.page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 4rem; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+
+header.top { padding-block: 2.6rem 2rem; border-bottom: 1px solid var(--line); display: grid; gap: 1rem; }
+header.top h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 700; letter-spacing: -0.01em; }
+header.top .lede { font-size: 1.08rem; color: var(--muted); max-width: 62ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chip { font-family: var(--font-mono); font-size: 0.78rem; border: 1px solid var(--line); background: var(--surface); padding: 0.2rem 0.6rem; border-radius: 999px; color: var(--muted); }
+
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 3rem; padding-top: 2rem; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1.5rem); align-self: start; display: grid; gap: 0.15rem; }
+nav.toc .eyebrow { margin-bottom: 0.4rem; color: var(--muted); }
+nav.toc a { color: var(--muted); text-decoration: none; padding: 0.3rem 0.6rem; border-left: 2px solid var(--line); font-size: 0.92rem; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--ink); border-left-color: var(--accent); outline: none; }
+main { display: grid; gap: 4.2rem; min-width: 0; }
+section { display: grid; gap: 1.2rem; min-width: 0; scroll-margin-top: 1.5rem; }
+.sec-head { display: grid; gap: 0.35rem; }
+.sec-head p { color: var(--muted); }
+
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; display: grid; gap: 0.2rem; }
+.fact b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.fact span { color: var(--muted); font-size: 0.86rem; line-height: 1.5; }
+
+.principles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.6rem; list-style: none; padding: 0; margin: 0; }
+.principles li { display: grid; gap: 0.15rem; padding-block: 0.6rem; border-top: 1px solid var(--line); }
+.principles li b { font-weight: 700; }
+.principles li span { color: var(--muted); font-size: 0.93rem; }
+
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.diagram svg { display: block; min-width: 760px; width: 100%; height: auto; }
+.caption { color: var(--muted); font-size: 0.88rem; }
+
+/* SVG 색은 모두 토큰에서 */
+.z-cloud { fill: var(--zone-cloud); } .z-wan { fill: var(--zone-wan); } .z-it { fill: var(--zone-it); stroke: var(--line); } .z-ot { fill: var(--zone-ot); }
+.box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+.box-dim { fill: var(--surface); stroke: var(--line); stroke-dasharray: 4 3; }
+.t { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
+.t-b { fill: var(--ink); font-family: var(--font-body); font-size: 13.5px; font-weight: 700; }
+.t-m { fill: var(--muted); font-family: var(--font-body); font-size: 11.5px; }
+.t-mono { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.t-zone { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
+.t-acc { fill: var(--accent); font-family: var(--font-mono); font-size: 11px; }
+.flow { stroke: var(--accent); stroke-width: 2; fill: none; }
+.flow-dash { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+.peer { stroke: var(--warn); stroke-width: 1.8; fill: none; stroke-dasharray: 3 3; }
+.head-acc { fill: var(--accent); } .head-mut { fill: var(--muted); }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.tbl table { min-width: 680px; }
+th, td { text-align: left; vertical-align: top; padding: 0.65rem 0.8rem; border-bottom: 1px solid var(--line); }
+th { font-size: 0.8rem; color: var(--muted); font-weight: 500; background: var(--bg); white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 프로세스 구조 */
+.pc { border: 1.5px solid var(--line); border-radius: 12px; background: var(--zone-it); padding: 1rem; display: grid; gap: 0.9rem; }
+.pc-title { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+.proc-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.9rem; }
+.proc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.85rem 1rem; display: grid; gap: 0.55rem; align-content: start; }
+.proc.svc { border-color: var(--accent); }
+.proc h3 { font-size: 1rem; }
+.proc .cmd { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.parts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.part { font-size: 0.82rem; border: 1px solid var(--line); border-radius: 6px; padding: 0.2rem 0.5rem; background: var(--bg); }
+.pipe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.82rem; }
+.pipe span.s { border: 1px solid var(--accent); color: var(--ink); background: var(--accent-soft); border-radius: 6px; padding: 0.2rem 0.5rem; }
+.pipe span.a { color: var(--accent); font-family: var(--font-mono); }
+
+/* 단계 */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: step; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: 0.8rem; padding-block: 0.85rem; border-top: 1px solid var(--line); }
+.steps > li::before { content: counter(step); font-family: var(--font-mono); font-weight: 500; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 50%; width: 2rem; height: 2rem; display: grid; place-items: center; font-size: 0.9rem; }
+.steps > li div { display: grid; gap: 0.25rem; min-width: 0; }
+.steps > li div span { color: var(--muted); font-size: 0.93rem; }
+
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; display: grid; gap: 0.45rem; align-content: start; }
+.card p { font-size: 0.94rem; color: var(--muted); }
+.proof { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ok); background: var(--ok-soft); border-radius: 6px; padding: 0.3rem 0.55rem; justify-self: start; }
+.proof.warn { color: var(--warn); background: var(--warn-soft); }
+
+.pill { display: inline-block; font-family: var(--font-mono); font-size: 0.74rem; padding: 0.05rem 0.5rem; border-radius: 999px; white-space: nowrap; }
+.pill.ok { color: var(--ok); background: var(--ok-soft); }
+.pill.warn { color: var(--warn); background: var(--warn-soft); }
+.pill.bad { color: var(--bad); background: var(--bad-soft); }
+.pill.acc { color: var(--accent); background: var(--accent-soft); }
+
+.note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 0.8rem 1rem; border-radius: 0; font-size: 0.94rem; }
+.note.acc { border-left-color: var(--accent); background: var(--accent-soft); }
+
+pre.code { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.6; margin: 0; }
+pre.code .c { color: var(--muted); }
+pre.code .k { color: var(--accent); }
+
+.timeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.timeline > div { padding: 0.8rem 0.85rem; border-right: 1px solid var(--line); display: grid; gap: 0.25rem; align-content: start; }
+.timeline > div:last-child { border-right: none; }
+.timeline .when { font-family: var(--font-mono); font-size: 0.76rem; color: var(--accent); }
+.timeline b { font-size: 0.92rem; }
+.timeline span { font-size: 0.84rem; color: var(--muted); line-height: 1.5; }
+
+.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.checks li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: 0.5rem; font-size: 0.94rem; }
+.checks li::before { content: "✓"; color: var(--accent); font-weight: 700; }
+.checks.open li::before { content: "○"; color: var(--warn); }
+
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 1.2rem; }
+
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  nav.toc { position: static; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  nav.toc .eyebrow { width: 100%; margin-bottom: 0; }
+  nav.toc a { border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.7rem; font-size: 0.84rem; background: var(--surface); }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .timeline { grid-template-columns: minmax(0, 1fr); }
+  .timeline > div { border-right: none; border-bottom: 1px solid var(--line); }
+  .timeline > div:last-child { border-bottom: none; }
+}
+@media (max-width: 680px) {
+  .principles, .grid2, .proc-row { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="page">
+<div class="wrap">
+
+<header class="top">
+  <span class="eyebrow">설비 데이터 Edge 콜렉터 · 기술 개요</span>
+  <h1>Historian Collector 구성도</h1>
+  <p class="lede">각 공장의 설비 PLC 값을 읽어 바뀐 값만 골라 로컬 디스크에 먼저 저장하고, 본사 MQTT 브로커로 잃지 않고 보내는 Edge 소프트웨어입니다. 이 문서는 구조, 공장 네트워크 구성, 통신 신뢰성, 장애 시 동작, 설비 변경 시 데이터 추가 절차, PLC별 HMI 어댑터 개발 방식을 설명합니다.</p>
+  <div class="chips">
+    <span class="chip">구현 M0–M8 완료</span>
+    <span class="chip">.NET 10 · Windows</span>
+    <span class="chip">MQTT 3.1.1 · Sparkplug B</span>
+    <span class="chip">SQLite WAL 스풀</span>
+    <span class="chip">기준일 2026-11-28</span>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="목차">
+  <span class="eyebrow">목차</span>
+  <a href="#overview">한눈에 보기</a>
+  <a href="#topology">공장·네트워크 구성</a>
+  <a href="#software">소프트웨어 구조</a>
+  <a href="#dataflow">데이터 흐름 (애니메이션)</a>
+  <a href="#reliability">통신 신뢰성</a>
+  <a href="#failures">장애 시 동작</a>
+  <a href="#change">설비 변경과 데이터 추가</a>
+  <a href="#adapter">AI로 HMI 어댑터 구현</a>
+  <a href="#operation">운영과 감시</a>
+  <a href="#status">현재 상태</a>
+</nav>
+
+<main>
+
+<!-- 개요 -->
+<section id="overview">
+  <div class="sec-head">
+    <span class="eyebrow">Overview</span>
+    <h2>한눈에 보기</h2>
+    <p>코드는 하나이고, 사이트 유형에 따라 배포 구성만 다릅니다. 일반 사이트도 설정만 바꾸면 PC 2대 구성으로 늘릴 수 있습니다.</p>
+  </div>
+  <div class="facts">
+    <div class="fact"><b>50</b><span>사이트(공장 라인 단위). 사이트마다 콜렉터 PC를 둡니다</span></div>
+    <div class="fact"><b>20</b><span>중요 사이트. PC 2대 Hot-Standby, 발행은 Active만</span></div>
+    <div class="fact"><b>30</b><span>일반 사이트. PC 1대, 워치독과 무중단 설정 반영</span></div>
+    <div class="fact"><b>1 s</b><span>기본 폴링 주기. 바뀐 값만 발행(예외 기반 보고)</span></div>
+  </div>
+  <ul class="principles">
+    <li><b>통신 계층 격리</b><span>PLC·HMI 라이브러리 호출은 HMI 어댑터(<code>IHmiReader</code>) 안에만 둡니다. 기종이 바뀌어도 나머지 코드는 그대로입니다.</span></li>
+    <li><b>저장 후 전송</b><span>발행할 값은 먼저 로컬 SQLite에 기록하고, 브로커가 수신을 확인(PUBACK)한 뒤에만 지웁니다.</span></li>
+    <li><b>무손실 우선순위</b><span>Digital·Counter·Alarm과 Bad 품질은 Priority 큐로 보내며 폐기하지 않습니다. Analog만 필터·압축합니다.</span></li>
+    <li><b>통신 두절 ≠ 무변화</b><span>PLC를 읽지 못하면 이전 값을 반복하지 않고 Quality=Bad를 한 번 기록합니다.</span></li>
+    <li><b>설정 외부화</b><span>태그, 주소, deadband, heartbeat는 태그마스터(JSON)에 두고 코드에 넣지 않습니다.</span></li>
+    <li><b>감독 계층 분리</b><span>콜렉터는 "지금 발행하는가"만 압니다. 누가 Active가 될지는 Supervisor가 정합니다.</span></li>
+  </ul>
+</section>
+
+<!-- 토폴로지 -->
+<section id="topology">
+  <div class="sec-head">
+    <span class="eyebrow">Topology</span>
+    <h2>공장·네트워크 구성</h2>
+    <p>콜렉터 PC는 설비망(OT)의 PLC를 폴링하고, 사내 WAN을 통해 본사 MQTT 브로커로 바깥 방향 연결만 맺습니다. 본사에서 공장으로 들어오는 연결은 없습니다.</p>
+  </div>
+  <div class="diagram" role="img" aria-label="본사 브로커와 수신 시스템, 사내 WAN, 공장별 콜렉터 PC와 설비 PLC의 연결 구성도">
+    <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head-acc"/></marker>
+        <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head-mut"/></marker>
+      </defs>
+
+      <!-- 본사 -->
+      <rect x="10" y="12" width="940" height="140" rx="10" class="z-cloud"/>
+      <text x="26" y="34" class="t-zone">본사 데이터센터 / 클라우드</text>
+      <rect x="70" y="50" width="240" height="84" rx="8" class="box-accent"/>
+      <text x="90" y="78" class="t-b">MQTT 브로커</text>
+      <text x="90" y="98" class="t-m">EMQX / HiveMQ · Sparkplug B</text>
+      <text x="90" y="117" class="t-mono">TLS 8883 · QoS 1</text>
+      <rect x="360" y="50" width="240" height="84" rx="8" class="box"/>
+      <text x="380" y="78" class="t-b">수신·저장</text>
+      <text x="380" y="98" class="t-m">InfluxDB 3 · Parquet</text>
+      <text x="380" y="117" class="t-mono">별도 프로젝트</text>
+      <rect x="650" y="50" width="240" height="84" rx="8" class="box"/>
+      <text x="670" y="78" class="t-b">Web UI · 분석</text>
+      <text x="670" y="98" class="t-m">대시보드, 알람, 리포트</text>
+      <text x="670" y="117" class="t-mono">별도 프로젝트</text>
+      <path d="M310,92 L356,92" class="flow" marker-end="url(#ah)"/>
+      <path d="M600,92 L646,92" class="flow" marker-end="url(#ah)"/>
+
+      <!-- WAN -->
+      <rect x="10" y="168" width="940" height="56" rx="8" class="z-wan"/>
+      <text x="26" y="190" class="t-zone">사내 WAN</text>
+      <text x="26" y="210" class="t-m">MQTT over TLS · 콜렉터 → 브로커 방향만(공장 방화벽 인바운드 불필요)</text>
+      <path d="M190,168 L190,138" class="flow" marker-end="url(#ah)"/>
+
+      <!-- 공장 A -->
+      <rect x="14" y="240" width="306" height="348" rx="10" class="z-it"/>
+      <text x="30" y="262" class="t-b">공장 A · 중요 사이트</text>
+      <text x="30" y="280" class="t-m">PC 2대 Hot-Standby</text>
+      <rect x="32" y="296" width="124" height="76" rx="8" class="box-accent"/>
+      <text x="46" y="320" class="t-b">콜렉터 PC A01</text>
+      <text x="46" y="340" class="t-acc">Active · 발행</text>
+      <text x="46" y="358" class="t-mono">Supervisor+콜렉터</text>
+      <rect x="178" y="296" width="124" height="76" rx="8" class="box"/>
+      <text x="192" y="320" class="t-b">콜렉터 PC B01</text>
+      <text x="192" y="340" class="t-mono">Standby · 대기</text>
+      <text x="192" y="358" class="t-mono">폴링·링버퍼</text>
+      <path d="M156,334 L178,334" class="peer"/>
+      <text x="124" y="392" class="t-m">PeerLink TCP heartbeat</text>
+      <path d="M94,296 L94,226" class="flow" marker-end="url(#ah)"/>
+      <path d="M240,296 L240,226" class="flow-dash" marker-end="url(#am)"/>
+      <text x="246" y="286" class="t-mono">승격 시</text>
+      <rect x="26" y="420" width="282" height="156" rx="8" class="z-ot"/>
+      <text x="40" y="440" class="t-zone">설비망 (OT)</text>
+      <rect x="40" y="492" width="80" height="58" rx="6" class="box"/><text x="56" y="516" class="t-b">PLC</text><text x="56" y="536" class="t-m">라인 1</text>
+      <rect x="127" y="492" width="80" height="58" rx="6" class="box"/><text x="143" y="516" class="t-b">PLC</text><text x="143" y="536" class="t-m">라인 2</text>
+      <rect x="214" y="492" width="80" height="58" rx="6" class="box"/><text x="230" y="516" class="t-b">HMI</text><text x="230" y="536" class="t-m">설비 패널</text>
+      <path d="M94,492 L94,376" class="flow" marker-end="url(#ah)"/>
+      <path d="M240,492 L240,376" class="flow" marker-end="url(#ah)"/>
+      <text x="100" y="466" class="t-mono">양쪽 PC 모두 폴링</text>
+
+      <!-- 공장 B -->
+      <rect x="330" y="240" width="300" height="348" rx="10" class="z-it"/>
+      <text x="346" y="262" class="t-b">공장 B · 일반 사이트</text>
+      <text x="346" y="280" class="t-m">PC 1대 · 워치독 · 무중단 교체</text>
+      <rect x="412" y="296" width="136" height="76" rx="8" class="box-accent"/>
+      <text x="426" y="320" class="t-b">콜렉터 PC</text>
+      <text x="426" y="340" class="t-acc">Standalone · 발행</text>
+      <text x="426" y="358" class="t-mono">Supervisor+콜렉터</text>
+      <path d="M480,296 L480,226" class="flow" marker-end="url(#ah)"/>
+      <rect x="342" y="420" width="276" height="156" rx="8" class="z-ot"/>
+      <text x="356" y="440" class="t-zone">설비망 (OT)</text>
+      <rect x="354" y="492" width="80" height="58" rx="6" class="box"/><text x="370" y="516" class="t-b">PLC</text><text x="370" y="536" class="t-m">프레스</text>
+      <rect x="441" y="492" width="80" height="58" rx="6" class="box"/><text x="457" y="516" class="t-b">PLC</text><text x="457" y="536" class="t-m">컨베이어</text>
+      <rect x="528" y="492" width="80" height="58" rx="6" class="box"/><text x="544" y="516" class="t-b">PLC</text><text x="544" y="536" class="t-m">유틸리티</text>
+      <path d="M480,492 L480,376" class="flow" marker-end="url(#ah)"/>
+      <text x="486" y="466" class="t-mono">폴링 1 s</text>
+
+      <!-- 공장 N -->
+      <rect x="640" y="240" width="306" height="348" rx="10" class="z-it"/>
+      <text x="656" y="262" class="t-b">공장 C … N</text>
+      <text x="656" y="280" class="t-m">사이트마다 같은 구성 반복(총 50곳)</text>
+      <rect x="724" y="296" width="140" height="76" rx="8" class="box-dim"/>
+      <text x="738" y="320" class="t-b">콜렉터 PC</text>
+      <text x="738" y="340" class="t-mono">1대 또는 2대</text>
+      <text x="738" y="358" class="t-mono">설정으로 선택</text>
+      <path d="M794,296 L794,226" class="flow-dash" marker-end="url(#am)"/>
+      <rect x="652" y="420" width="282" height="156" rx="8" class="z-ot"/>
+      <text x="666" y="440" class="t-zone">설비망 (OT)</text>
+      <rect x="666" y="492" width="80" height="58" rx="6" class="box-dim"/><text x="682" y="526" class="t-m">PLC</text>
+      <rect x="753" y="492" width="80" height="58" rx="6" class="box-dim"/><text x="769" y="526" class="t-m">PLC</text>
+      <rect x="840" y="492" width="80" height="58" rx="6" class="box-dim"/><text x="856" y="526" class="t-m">HMI</text>
+      <path d="M794,492 L794,376" class="flow-dash" marker-end="url(#am)"/>
+    </svg>
+  </div>
+  <p class="caption">실선 화살표는 데이터 흐름, 점선은 대기·예비 경로입니다. 중요 사이트는 두 PC가 모두 PLC를 읽지만 브로커로 발행하는 것은 Active 한 대뿐입니다.</p>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>구간</th><th>방식</th><th>방향</th><th>비고</th></tr></thead>
+      <tbody>
+        <tr><td>설비 PLC·HMI ↔ 콜렉터</td><td>PLC별 프로토콜(상용 HMI 라이브러리 또는 PLC별 어댑터)</td><td>콜렉터가 폴링</td><td>설비망(OT). 통신모듈 동시 세션 수 확인 필요</td></tr>
+        <tr><td>콜렉터 PC ↔ 콜렉터 PC</td><td>PeerLink TCP heartbeat(기본 포트 47100)</td><td>양방향</td><td>중요 사이트만. 두 PC 직결 또는 같은 스위치 권장</td></tr>
+        <tr><td>콜렉터 → MQTT 브로커</td><td>MQTT 3.1.1 over TLS, Sparkplug B, QoS 1</td><td>바깥 방향만</td><td>브로커 ACK 후에만 로컬 스풀 삭제</td></tr>
+        <tr><td>브로커 → 수신·저장</td><td>Sparkplug B 구독</td><td>본사 내부</td><td>수신 규약은 <code>docs/receiver-contract.md</code></td></tr>
+        <tr><td>트레이 앱 ↔ Supervisor</td><td>명명된 파이프</td><td>PC 내부</td><td>로그온 사용자만 허용, 원격 접근 거부</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 소프트웨어 -->
+<section id="software">
+  <div class="sec-head">
+    <span class="eyebrow">Software</span>
+    <h2>소프트웨어 구조</h2>
+    <p>실행 파일은 <code>Historian.Collector.exe</code> 하나입니다. Windows 서비스로 도는 Supervisor가 같은 파일을 콜렉터 모드로 자식 프로세스로 띄우고 감시합니다.</p>
+  </div>
+
+  <div class="pc">
+    <div class="pc-title"><b>콜렉터 PC 한 대</b><span class="mono" style="color:var(--muted)">Windows · PC 부팅 시 서비스 자동 시작</span></div>
+    <div class="proc-row">
+      <div class="proc svc">
+        <span class="eyebrow">Windows 서비스</span>
+        <h3>Supervisor</h3>
+        <span class="cmd">Historian.Collector.exe --mode supervisor</span>
+        <div class="parts">
+          <span class="part">워치독(재기동)</span>
+          <span class="part">역할 중재(Active/Standby)</span>
+          <span class="part">PeerLink</span>
+          <span class="part">브로커 관찰·Active 표지</span>
+          <span class="part">무중단 설정 반영</span>
+          <span class="part">트레이 제어 파이프</span>
+        </div>
+      </div>
+      <div class="proc">
+        <span class="eyebrow">사용자 세션</span>
+        <h3>트레이 앱</h3>
+        <span class="cmd">Historian.Collector.Tray.exe</span>
+        <div class="parts">
+          <span class="part">상태 색 아이콘</span>
+          <span class="part">상태 창</span>
+          <span class="part">시작·중지·재시작</span>
+          <span class="part">설정·시험 적용</span>
+        </div>
+        <span style="color:var(--muted);font-size:0.86rem">트레이를 닫아도 수집은 계속됩니다.</span>
+      </div>
+    </div>
+    <div class="proc">
+      <span class="eyebrow">자식 프로세스 · 명명된 파이프로 1초 heartbeat</span>
+      <h3>콜렉터</h3>
+      <span class="cmd">Historian.Collector.exe --mode collector --role Standalone|Standby</span>
+      <div class="pipe" aria-label="콜렉터 내부 처리 순서">
+        <span class="s">HMI 어댑터</span><span class="a">→</span>
+        <span class="s">예외 필터</span><span class="a">→</span>
+        <span class="s">압축(AnalogSlow)</span><span class="a">→</span>
+        <span class="s">SQLite 스풀</span><span class="a">→</span>
+        <span class="s">Sparkplug 발행</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>프로젝트</th><th>역할</th><th>바깥 의존성</th></tr></thead>
+      <tbody>
+        <tr><td><code>Collector.Core</code></td><td>도메인 모델, 인터페이스, 예외 필터, 압축, 역할 판정 규칙, 건강 상태 판정</td><td>없음</td></tr>
+        <tr><td><code>Collector.Hmi</code></td><td>HMI 어댑터. 시뮬레이터(Fake)가 들어 있고, PLC별 어댑터가 추가될 자리</td><td>PLC 라이브러리(어댑터별)</td></tr>
+        <tr><td><code>Collector.Hmi.Demo</code></td><td>이 PC의 CPU·메모리·디스크 지표를 태그로 읽는 데모 어댑터</td><td>없음</td></tr>
+        <tr><td><code>Collector.Config</code></td><td>태그마스터 로더, 카테고리 프리셋 적용, 검증, 활성/대기 파일 교체</td><td>없음</td></tr>
+        <tr><td><code>Collector.Spool</code></td><td>SQLite(WAL) 스풀. Priority/Normal 큐, ACK 후 삭제, 용량 정책, 손상 격리</td><td>Microsoft.Data.Sqlite</td></tr>
+        <tr><td><code>Collector.Messaging</code></td><td>MQTT 연결·재연결, NBIRTH/NDATA/NDEATH, bdSeq·seq 관리</td><td>MQTTnet, Google.Protobuf</td></tr>
+        <tr><td><code>Collector.Supervisor</code></td><td>워치독, PeerLink, 브로커 관찰, 역할 관리, 무중단 설정 반영, 제어 파이프</td><td>MQTTnet</td></tr>
+        <tr><td><code>Collector.Host</code></td><td>실행 파일(두 모드), 파이프라인 조립, self-metric</td><td>Serilog, .NET Hosting</td></tr>
+        <tr><td><code>Collector.Tray</code></td><td>트레이 앱(WinForms)</td><td>없음</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="caption">의존 방향은 Host → (Supervisor, Messaging, Spool, Config, Hmi) → Core입니다. Core는 아무것도 참조하지 않으며, PLC·MQTT·SQLite 타입은 각 어댑터 프로젝트 밖으로 나가지 않습니다.</p>
+</section>
+
+<!-- 데이터 흐름 -->
+<section id="dataflow">
+  <div class="sec-head">
+    <span class="eyebrow">Data flow</span>
+    <h2>데이터 흐름</h2>
+    <p>공장의 여러 설비에서 끊임없이 생기는 값을 하나도 잃지 않고 본사에 기록하는 것이 콜렉터의 일입니다. 아래 화면은 그 과정을 장면별로 보여 줍니다. 자동으로 넘어가며, 버튼이나 장면 이름으로 원하는 단계로 갈 수 있습니다.</p>
+  </div>
+
+  <div class="player" id="flow-player" tabindex="-1">
+    <div class="stage-wrap"><canvas id="flow-canvas" role="img" aria-label="여러 설비의 값이 콜렉터의 폴링, 필터, 압축, 스풀을 거쳐 MQTT 브로커로 전송되는 애니메이션"></canvas></div>
+    <div class="subtitle" aria-live="polite">
+      <span class="sub-step" id="sub-step">1 / 11</span>
+      <b id="sub-title">여러 설비가 동시에 값을 만듭니다</b>
+      <p id="sub-text"></p>
+      <div class="progress"><i id="sub-prog"></i></div>
+    </div>
+    <div class="controls">
+      <button type="button" id="flow-prev">이전</button>
+      <button type="button" id="flow-play" class="primary">일시정지</button>
+      <button type="button" id="flow-next">다음</button>
+      <div class="scene-chips" id="flow-chips" aria-label="장면 선택"></div>
+    </div>
+    <div class="legend" aria-label="범례">
+      <span><i style="background:var(--accent)"></i>아날로그 값</span>
+      <span><i style="background:var(--lossless)"></i>알람·디지털·카운터(무손실)</span>
+      <span><i style="background:var(--bad)"></i>통신 이상(Bad)</span>
+      <span><i style="background:var(--warn)"></i>지연 전송</span>
+      <span><i style="background:var(--ok)"></i>브로커 확인(ACK)</span>
+    </div>
+  </div>
+
+  <h3>단계별 처리</h3>
+  <ol class="steps">
+    <li><div><b>폴링</b><span>HMI 어댑터가 활성 태그 전체를 읽습니다(기본 1초). 시각은 PLC 시각, 없으면 콜렉터가 읽은 UTC 시각이며 이후 어디서도 바뀌지 않습니다.</span></div></li>
+    <li><div><b>현재값 갱신</b><span>필터와 무관하게 태그별 최신값을 보관합니다. 세션을 시작할 때 NBIRTH에 전체 현재값으로 실립니다.</span></div></li>
+    <li><div><b>예외 필터</b><span>마지막으로 <em>발행한</em> 값과 비교해 deadband를 넘거나, heartbeat 시간이 지났거나, 품질이 바뀌었을 때만 통과시킵니다. Digital·Alarm은 값이 바뀌면, Counter는 1단위 이상 늘거나 줄면 통과합니다.</span></div></li>
+    <li><div><b>압축</b><span>AnalogSlow만 Swinging Door 계열로 압축합니다. 보관점 사이를 직선으로 이으면 버린 모든 점과의 오차가 CompressionValue 이하입니다.</span></div></li>
+    <li><div><b>스풀 적재</b><span>사이클 단위로 트랜잭션 1회에 SQLite에 씁니다. Lossless 태그와 Bad 품질은 Priority 큐, Analog는 Normal 큐로 갑니다.</span></div></li>
+    <li><div><b>발행</b><span>별도 루프가 Priority부터 꺼내 Sparkplug NDATA로 보내고, 브로커 PUBACK을 받으면 스풀에서 지웁니다. 받지 못하면 남겨 두었다가 재연결 후 다시 보냅니다.</span></div></li>
+  </ol>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>카테고리</th><th>Deadband</th><th>압축</th><th>Heartbeat</th><th>무손실</th><th>큐</th></tr></thead>
+      <tbody>
+        <tr><td>AnalogSlow</td><td class="num">1.0 %</td><td class="num">1.5 × deadband</td><td class="num">300 s</td><td>아니오</td><td>Normal</td></tr>
+        <tr><td>AnalogFast</td><td class="num">0.3 %</td><td>미적용</td><td class="num">90 s</td><td>아니오</td><td>Normal</td></tr>
+        <tr><td>Digital</td><td>변화 즉시</td><td>미적용</td><td class="num">600 s</td><td>예</td><td>Priority</td></tr>
+        <tr><td>Counter</td><td class="num">+1 단위</td><td>미적용</td><td>없음</td><td>예</td><td>Priority</td></tr>
+        <tr><td>Alarm</td><td>변화 즉시</td><td>미적용</td><td>없음</td><td>예</td><td>Priority</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="caption">프리셋은 태그마스터 파일의 <code>categoryPresets</code>에 있으며 태그마다 덮어쓸 수 있습니다. Percent deadband는 계측 범위(EuMin~EuMax) 대비이고, 범위가 없으면 마지막 발행값 대비입니다. 값은 파일럿 실측으로 조정합니다.</p>
+</section>
+
+<!-- 신뢰성 -->
+<section id="reliability">
+  <div class="sec-head">
+    <span class="eyebrow">Reliability</span>
+    <h2>통신의 신뢰성</h2>
+    <p>각 항목의 측정치는 개발 시험 환경(테스트 프로세스 안의 MQTT 브로커, 시뮬레이터 PLC)에서 얻은 값입니다. 실브로커·실PLC 검증은 남아 있습니다.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>저장 후 전송</h3>
+      <p>값은 먼저 로컬 디스크에 쓰고, 브로커가 받았다고 확인한 뒤에만 지웁니다. 브로커나 WAN이 끊겨도 수집은 멈추지 않고 디스크에 쌓입니다.</p>
+      <span class="proof">브로커 5분 다운 → 9,484건 유실 0 · 중복 0</span>
+    </div>
+    <div class="card">
+      <h3>크래시에도 보존</h3>
+      <p>SQLite WAL과 배치 단위 트랜잭션을 씁니다. 적재 도중 프로세스가 죽어도 커밋된 배치는 남고, 반쯤 들어간 배치는 생기지 않습니다.</p>
+      <span class="proof">적재 중 강제 종료 5회 → 커밋분 전부 보존</span>
+    </div>
+    <div class="card">
+      <h3>데이터 등급별 보호</h3>
+      <p>Priority(Alarm·Digital·Counter·Bad)는 용량을 넘어도 버리지 않고 알람만 켭니다. Normal(Analog)은 한도를 넘으면 오래된 것부터 버리고 그 건수를 기록합니다.</p>
+      <span class="proof">10만 건 적재 0.96 s · 순서대로 전송 1.09 s</span>
+    </div>
+    <div class="card">
+      <h3>시각과 순서</h3>
+      <p>원본 시각은 재전송해도 바뀌지 않습니다. 늦게 보낸 값에는 <code>is_historical</code> 표시가 붙습니다. Priority를 먼저 보내므로 백로그 재전송 때는 도착 순서가 바뀔 수 있어, 수신측은 시각 기준으로 정렬합니다.</p>
+    </div>
+    <div class="card">
+      <h3>세션 무결성</h3>
+      <p>Sparkplug의 bdSeq·seq를 직접 관리합니다. 콜렉터가 비정상 종료하면 브로커가 유언 메시지(NDEATH)를 대신 보내고, 다시 연결되면 NBIRTH로 전체값을 맞춘 뒤 백로그를 보냅니다.</p>
+    </div>
+    <div class="card">
+      <h3>두절과 무변화 구분</h3>
+      <p>PLC 통신이 끊기면 모든 태그를 Bad로 한 번 기록하고, 두절 동안 같은 값을 되풀이하지 않습니다. 복구되면 deadband와 무관하게 즉시 Good 값을 보냅니다.</p>
+      <span class="proof">통합 시험: Good → Bad 1회 → Good</span>
+    </div>
+  </div>
+  <div class="note acc">전달 보장은 "최소 한 번"입니다. 브로커 확인 응답이 유실되거나 승격 백필이 이전 Active의 전송 구간과 겹치면 같은 값이 두 번 갈 수 있으므로, 수신측은 (메트릭, 시각, 값)으로 중복을 흡수합니다. 보안 측면에서는 브로커 TLS를 쓰고, 인증서 만료 30일 전부터 경고합니다.</div>
+</section>
+
+<!-- 장애 -->
+<section id="failures">
+  <div class="sec-head">
+    <span class="eyebrow">Failure handling</span>
+    <h2>장애 시 동작</h2>
+    <p>장애마다 무엇으로 알아차리고, 콜렉터가 무엇을 하며, 데이터에 어떤 결과가 남는지 정리했습니다.</p>
+  </div>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>장애</th><th>감지</th><th>동작</th><th>데이터 결과</th><th>시험</th></tr></thead>
+      <tbody>
+        <tr><td>PLC 통신 전체 두절</td><td>어댑터가 전체 장애 예외</td><td>전 태그 Bad 1회, 두절 동안 반복 없음, 복구 즉시 Good</td><td>두절 구간이 Bad로 남음</td><td><span class="pill ok">통과</span></td></tr>
+        <tr><td>일부 태그 읽기 실패</td><td>태그별 Bad 샘플</td><td>그 태그만 Bad, 나머지 정상 발행</td><td>해당 태그만 공백 표시</td><td><span class="pill ok">통과</span></td></tr>
+        <tr><td>브로커·WAN 단절</td><td>연결 끊김, ACK 없음</td><td>수집·적재 계속, 1→2→4…60초 간격 재연결, 복구 시 NBIRTH 후 Priority부터 백로그 전송</td><td>무손실, 지연분 <code>is_historical</code></td><td><span class="pill ok">5분 다운 유실 0</span></td></tr>
+        <tr><td>콜렉터 프로세스 비정상 종료</td><td>프로세스 종료</td><td>워치독이 점증 간격으로 재기동</td><td>일반: 재기동 동안 미수집 / 중요: 연속 실패 시 Standby가 이어받음</td><td><span class="pill ok">1.6 s 재기동</span></td></tr>
+        <tr><td>콜렉터 무응답(멈춤)</td><td>heartbeat 10초 없음</td><td>강제 종료 후 재기동</td><td>위와 같음</td><td><span class="pill ok">단위 시험</span></td></tr>
+        <tr><td>Supervisor 서비스 중단</td><td>Windows 서비스 복구</td><td>5·15·60초 뒤 서비스 재시작. 감독을 잃은 콜렉터는 30초 뒤 스스로 정상 종료</td><td>고아 프로세스·스풀 이중 사용 없음</td><td><span class="pill ok">통과</span></td></tr>
+        <tr><td>중요 사이트 Active PC 급정지</td><td>PeerLink 단절 + 브로커 Active 표지 소멸 + NDEATH</td><td>Standby 승격, 링버퍼(기본 60초)로 공백 백필</td><td>공백은 백필로 보충</td><td><span class="pill warn">1.7 s (시험 설정)</span></td></tr>
+        <tr><td>PC 사이만 끊긴 네트워크 분리</td><td>PeerLink 단절, 브로커에는 Active 살아 있음</td><td>승격 금지 + 알림</td><td>이중 발행 없음</td><td><span class="pill ok">통과</span></td></tr>
+        <tr><td>분리 복구 직후 이중 Active</td><td>PeerLink로 상대도 Active 확인</td><td>우선순위가 낮은 노드가 강등</td><td>한쪽만 남음</td><td><span class="pill ok">단위 시험</span></td></tr>
+        <tr><td>스풀 DB 손상</td><td>열 때 무결성 검사</td><td>파일 격리 후 새 스풀로 수집 계속, Critical 알림</td><td>격리 파일은 수동 복구 대상</td><td><span class="pill ok">통과</span></td></tr>
+        <tr><td>스풀 용량 초과</td><td>건수·파일 크기 한도</td><td>Normal은 오래된 것부터 폐기·기록, Priority는 폐기 금지·알람</td><td>Analog 일부 유실 가능</td><td><span class="pill ok">통과</span></td></tr>
+        <tr><td>정전</td><td>없음</td><td>기본 설정은 프로세스 크래시에는 무손실, 정전 시 마지막 커밋 일부 유실 가능</td><td>UPS가 없으면 내구성 옵션 권장</td><td><span class="pill warn">미결</span></td></tr>
+        <tr><td>TLS 인증서 만료 임박</td><td>연결 시 만료일 확인</td><td>30일 전부터 Degraded, 하루 한 번 경고</td><td>없음</td><td><span class="pill ok">통과</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>중요 사이트 장애 전환 순서</h3>
+  <div class="timeline">
+    <div><span class="when">t = 0</span><b>A01 급정지</b><span>콜렉터와 Supervisor가 함께 멈춥니다.</span></div>
+    <div><span class="when">PeerTimeout 뒤</span><b>PeerLink 단절</b><span>B01이 A01 heartbeat를 받지 못합니다(조건 ②).</span></div>
+    <div><span class="when">1.5 × keepalive 뒤</span><b>브로커 확인</b><span>브로커가 A01의 Active 표지를 지우고 NDEATH를 보냅니다(조건 ①).</span></div>
+    <div><span class="when">판정 주기</span><b>B01 승격</b><span>두 조건이 모두 맞을 때만 승격합니다. 하나만 맞으면 승격하지 않고 알립니다.</span></div>
+    <div><span class="when">직후</span><b>NBIRTH·백필</b><span>전체값 NBIRTH 후 링버퍼 구간을 지연 전송으로 채웁니다.</span></div>
+  </div>
+  <div class="note">전환 시간은 keepalive 설정이 좌우합니다. 현재 기본값(콜렉터 keepalive 15초)이면 PC 급정지 후 약 22초가 걸립니다. 중요 사이트는 콜렉터와 Supervisor의 keepalive를 5초로 낮추면 약 8~10초로 줄어듭니다. 시험값 1.7초는 PeerTimeout 1.5초, keepalive 1초 조건입니다.</div>
+</section>
+
+<!-- 변경 -->
+<section id="change">
+  <div class="sec-head">
+    <span class="eyebrow">Change procedure</span>
+    <h2>설비 변경과 데이터 추가</h2>
+    <p>같은 PLC에서 태그를 늘리거나 바꾸는 일은 코드 수정 없이 태그마스터만 배포하면 됩니다. PLC나 HMI 기종이 바뀌어 통신 방식이 달라지면 HMI 어댑터가 새로 필요합니다.</p>
+  </div>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>변경 내용</th><th>코드 수정</th><th>할 일</th></tr></thead>
+      <tbody>
+        <tr><td>같은 PLC에 태그 추가·주소 변경</td><td><span class="pill ok">없음</span></td><td>태그마스터 배포(아래 절차)</td></tr>
+        <tr><td>deadband·heartbeat·계측 범위 조정</td><td><span class="pill ok">없음</span></td><td>태그마스터 배포</td></tr>
+        <tr><td>같은 기종 PLC를 라인에 추가</td><td><span class="pill ok">없음</span></td><td>태그마스터에 새 주소의 태그 추가</td></tr>
+        <tr><td>폴링 주기·브로커 주소 변경</td><td><span class="pill ok">없음</span></td><td>트레이 설정 창에서 시험 적용 후 적용</td></tr>
+        <tr><td>새 PLC 기종·새 통신 프로토콜</td><td><span class="pill acc">어댑터 신규</span></td><td><a href="#adapter">AI로 HMI 어댑터 구현</a> 후 태그마스터 배포</td></tr>
+        <tr><td>HMI 라이브러리 버전 변경</td><td><span class="pill warn">어댑터 재검증</span></td><td>적합성 시험·파일럿 재실시</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>태그 추가 배포 절차</h3>
+  <ol class="steps">
+    <li><div><b>태그마스터 작성</b><span>원본(중앙 DB)에서 새 버전을 만듭니다. 태그마다 <code>tagId</code>, <code>plcAddress</code>, <code>dataType</code>, <code>category</code>, <code>sparkplugMetric</code>(공정/라인/설비/신호)를 넣고, 필요하면 deadband·heartbeat·계측 범위를 덮어씁니다.</span></div></li>
+    <li><div><b>검증</b><span>로더가 필드 오타, 중복 ID, 무손실 카테고리의 손실 설정, Sparkplug로 매핑할 수 없는 DataType을 거부하고, 발견한 오류를 한 번에 모두 보고합니다.</span></div></li>
+    <li><div><b>시험 적용</b><span>트레이의 "시험 적용"은 PLC 세션 없이 새 콜렉터를 띄워 헬스체크만 하고 전환하지 않습니다. 운영 중인 프로세스에는 영향이 없습니다.</span></div></li>
+    <li><div><b>배포</b><span>사이트 PC의 <code>config/tagmaster.pending.json</code>에 놓습니다. 중요 사이트는 두 PC 모두에 놓습니다.</span></div></li>
+    <li><div><b>자동 무중단 전환</b><span>Supervisor가 5초마다 확인해 프로세스를 통째로 교체합니다. 일반 사이트는 새 프로세스를 준비한 뒤 구 프로세스를 내리고 승격하며, 단절 구간을 Bad로 기록합니다(시험 204 ms, 실PLC는 초기화 시간만큼 늘어남). 중요 사이트는 Standby를 먼저 교체하고 Active를 넘겨받아 공백이 없습니다(시험 누락 0).</span></div></li>
+    <li><div><b>확인</b><span>트레이 상태 창의 설정 버전, 새 NBIRTH에 실린 추가 메트릭, <code>config/history</code>에 보관된 이전 버전을 확인합니다.</span></div></li>
+  </ol>
+  <div class="note">헬스체크에 실패하면 새 프로세스만 정리되고 기존 프로세스는 계속 발행합니다. 전환 뒤 30초 안정화 관찰에서 문제가 생기면 이전 프로세스가 이미 내려가 자동 롤백은 되지 않습니다. 이때는 알림을 확인하고 <code>config/history</code>의 이전 버전을 다시 대기 파일로 배포합니다.</div>
+</section>
+
+<!-- 어댑터 -->
+<section id="adapter">
+  <div class="sec-head">
+    <span class="eyebrow">HMI adapter</span>
+    <h2>AI로 PLC별 HMI 어댑터 구현</h2>
+    <p>PLC 기종마다 통신 방식이 달라도, 어댑터가 아래 계약만 지키면 필터·스풀·발행·이중화는 그대로 씁니다. 그래서 AI에게 맡기는 범위를 어댑터 하나로 좁히고, 같은 시험으로 모든 어댑터를 검증하는 방식을 권합니다.</p>
+  </div>
+
+<pre class="code"><span class="c">// Collector.Core — 모든 PLC 어댑터가 구현하는 계약</span>
+<span class="k">public interface</span> IHmiReader : IAsyncDisposable
+{
+    <span class="c">// 태그 목록은 여기서 한 번만 로드한다. 두 번째 호출은 거부한다.</span>
+    Task InitializeAsync(IReadOnlyList&lt;TagConfig&gt; tags, CancellationToken ct);
+
+    <span class="c">// 태그별 샘플을 돌려준다. 개별 태그 실패는 Quality.Bad 샘플로,</span>
+    <span class="c">// 통신 전체 장애일 때만 HmiCommunicationException을 던진다.</span>
+    Task&lt;IReadOnlyList&lt;TagSample&gt;&gt; ReadAllAsync(CancellationToken ct);
+
+    <span class="k">bool</span> IsCommunicationHealthy { get; }
+}</pre>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>어댑터가 지킬 규칙</h3>
+      <ul class="checks">
+        <li>PLC 라이브러리 타입을 어댑터 밖으로 노출하지 않는다</li>
+        <li>시각은 UTC. PLC 시각이 없으면 읽은 시각을 쓴다</li>
+        <li>값 타입: Analog는 실수, Counter는 정수, Digital·Alarm은 bool</li>
+        <li>폴링 한 번이 폴링 주기 안에 끝나도록 블록 단위로 읽는다</li>
+        <li>재연결은 어댑터 안에서, 실패를 삼키지 말고 Bad·예외로 드러낸다</li>
+        <li>취소 토큰을 지키고, 연결·핸들을 해제한다</li>
+        <li>통신모듈 동시 세션 수를 문서로 남긴다(무중단 전환 방식 결정)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>AI에게 줄 자료</h3>
+      <ul class="checks">
+        <li>위 계약과 규칙, 기존 어댑터 예시(Fake·SystemMetrics)</li>
+        <li>PLC 프로토콜 사양서 또는 벤더 라이브러리 문서</li>
+        <li>주소 체계(디바이스·워드·비트)와 DataType 대응표</li>
+        <li>실제 사이트의 샘플 태그 목록</li>
+        <li>통신모듈 사양(동시 세션, 최대 블록 크기, 응답 시간)</li>
+        <li>사내 보안 요건(접근 계정, 허용 포트)</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>개발·승인 절차</h3>
+  <ol class="steps">
+    <li><div><b>자료 수집</b><span>대상 PLC 기종의 사양, 라이브러리, 샘플 태그, 통신모듈 제약을 모읍니다.</span></div></li>
+    <li><div><b>AI로 어댑터 생성</b><span>계약·규칙·자료를 주고 <code>Collector.Hmi.&lt;기종&gt;</code> 프로젝트로 어댑터와 단위 시험을 만들게 합니다. 주소 파서, 블록 읽기, 타입 변환, 재연결을 포함합니다.</span></div></li>
+    <li><div><b>공통 적합성 시험</b><span>모든 어댑터가 같은 시험을 통과해야 합니다: 초기화 1회 제약, 개별 실패는 Bad, 전체 장애만 예외, UTC 시각, 취소, 해제.</span></div></li>
+    <li><div><b>실측 시험</b><span>PLC 시뮬레이터나 시험용 PLC에서 주소별 값을 대조하고, 케이블 분리·PLC 정지·응답 지연을 일부러 일으켜 동작을 확인합니다. 읽기 소요 시간을 폴링 주기와 비교합니다.</span></div></li>
+    <li><div><b>사람 검토</b><span>개발자가 예외 처리, 자원 해제, 보안, 라이선스를 검토합니다. AI가 만든 코드도 같은 기준으로 승인합니다.</span></div></li>
+    <li><div><b>파일럿 병행 운영</b><span>파일럿 사이트에서 1~2주 기존 시스템과 함께 돌리며 값을 비교하고 deadband를 조정합니다.</span></div></li>
+    <li><div><b>등록·배포</b><span><code>Hmi:Provider</code> 설정 이름으로 어댑터를 등록하고, 해당 기종을 쓰는 사이트에 배포합니다.</span></div></li>
+  </ol>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>어댑터</th><th>상태</th><th>비고</th></tr></thead>
+      <tbody>
+        <tr><td><code>Fake</code></td><td><span class="pill ok">구현됨</span></td><td>사인파·계단·카운터·알람 생성, 통신 두절 주입. 시험용</td></tr>
+        <tr><td><code>SystemMetrics</code></td><td><span class="pill ok">구현됨</span></td><td>PC의 CPU·메모리·디스크·네트워크를 태그로 읽는 데모</td></tr>
+        <tr><td>기존 상용 HMI 라이브러리</td><td><span class="pill warn">대기</span></td><td>벤더 문서 확인 필요. .NET Framework 전용이면 별도 어댑터 프로세스로 격리</td></tr>
+        <tr><td>PLC 기종별 어댑터 (예: MELSEC, S7, XGT, Modbus TCP, OPC UA)</td><td><span class="pill acc">AI 구현 예정</span></td><td>사이트별 실제 기종 목록으로 우선순위 결정</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note acc">권장 순서: AI로 기종별 어댑터를 만들기 전에 공통 적합성 시험 묶음을 먼저 만드세요. 지금은 시뮬레이터 어댑터용 시험만 있습니다. 이를 계약 시험으로 일반화하면 어떤 기종 어댑터든 같은 기준으로 합격 여부를 판단할 수 있습니다.</div>
+</section>
+
+<!-- 운영 -->
+<section id="operation">
+  <div class="sec-head">
+    <span class="eyebrow">Operation</span>
+    <h2>운영과 감시</h2>
+    <p>현장에서는 트레이 앱으로, 본사에서는 브로커로 들어오는 자체 메트릭으로 상태를 봅니다.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>현장: 트레이 앱</h3>
+      <p>아이콘 색으로 상태를 보여 줍니다. <span class="pill ok">정상</span> <span class="pill warn">저하</span> <span class="pill bad">심각</span> 회색은 중지 또는 연결 안 됨입니다. 로그온한 사용자는 시작·중지·재시작과 설정 적용을 할 수 있고, 모든 명령은 Windows 사용자명과 함께 기록됩니다. 수동 중지한 콜렉터는 워치독이 되살리지 않지만 PC를 재부팅하면 자동으로 다시 시작합니다.</p>
+    </div>
+    <div class="card">
+      <h3>본사: 자체 메트릭</h3>
+      <p><code>_supervisor/</code> 묶음으로 발행합니다: 발행 중인 PC(<code>node_id</code>), 역할, 건강 상태, 설정 버전, 마지막 PLC 응답, 스풀 대기 건수와 크기, 재연결 횟수, 인증서 잔여일, 마지막 장애 전환 시각. 상태가 바뀌면 즉시, 평소에는 30초마다 보냅니다.</p>
+    </div>
+    <div class="card">
+      <h3>로그</h3>
+      <p>Serilog JSON 파일(<code>logs/collector-날짜.json</code>)에 Supervisor와 콜렉터가 모드·인스턴스·프로세스 번호를 붙여 함께 씁니다. 역할 전환, 배포 단계, 승격 차단은 항상 로그와 메트릭 이벤트로 남습니다.</p>
+    </div>
+    <div class="card">
+      <h3>설치</h3>
+      <p><code>tools/install-service.ps1</code>이 Supervisor 서비스를 지연 자동 시작으로 등록하고, 서비스 복구(5·15·60초 재시작)와 트레이 자동 실행을 설정합니다. 관리자 권한으로 실행합니다.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 상태 -->
+<section id="status">
+  <div class="sec-head">
+    <span class="eyebrow">Status</span>
+    <h2>현재 상태</h2>
+    <p>설계서의 마일스톤 M0~M8을 구현했고, 단위 시험과 실제 프로세스를 띄우는 통합 시험이 모두 통과했습니다.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>검증된 것</h3>
+      <ul class="checks">
+        <li>브로커 5분 다운 후 무손실·순서 유지</li>
+        <li>PLC 두절 시 Bad 1회, 반복 기록 없음</li>
+        <li>프로세스 kill 후 1.6초 재기동</li>
+        <li>중요 사이트 급정지 승격, 분리 시 이중 Active 없음</li>
+        <li>태그 추가 무중단 배포(중요 공백 0, 일반 단절 기록)</li>
+        <li>압축 보간 오차 ≤ CompressionValue</li>
+        <li>10분 연속 가동 메모리 증가 없음(22.2→22.8 MB)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>남은 일</h3>
+      <ul class="checks open">
+        <li>PLC별 HMI 어댑터 구현과 공통 적합성 시험</li>
+        <li>EMQX·HiveMQ 실브로커 검증(retained·LWT·ACL·TLS)</li>
+        <li>72시간 연속 가동</li>
+        <li>PLC 통신모듈 동시 세션 수 확인</li>
+        <li>현장 UPS 유무와 스풀 내구성 설정</li>
+        <li>사이트당 태그 수에 따른 스풀 용량 산정</li>
+        <li>수신측(InfluxDB)과 통합 검증</li>
+        <li>QoS·CleanSession 설정의 Sparkplug 수신측 호환 확인</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  근거 문서: <code>collector-design-spec.md</code>, <code>docs/M0-summary.md</code> ~ <code>docs/M3-M8-summary.md</code>, <code>docs/receiver-contract.md</code>. 측정치는 개발 시험 환경 기준입니다.
+</footer>
+
+</main>
+</div>
+</div>
+</div>
+
+<script>
+(() => {
+  const cv = document.getElementById('flow-canvas');
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext('2d');
+  const W = 1000, H = 560;
+
+  // ---- 테마 ----
+  let C = {}, FONT = 'sans-serif', MONO = 'monospace';
+  function readTheme() {
+    const s = getComputedStyle(document.documentElement);
+    const g = n => s.getPropertyValue(n).trim();
+    C = { bg: g('--surface'), page: g('--bg'), ink: g('--ink'), muted: g('--muted'), line: g('--line'), acc: g('--accent'),
+      accSoft: g('--accent-soft'), warn: g('--warn'), warnSoft: g('--warn-soft'), bad: g('--bad'), badSoft: g('--bad-soft'),
+      ok: g('--ok'), okSoft: g('--ok-soft'), ll: g('--lossless'), ot: g('--zone-ot'), cloud: g('--zone-cloud'), it: g('--zone-it') };
+    FONT = g('--font-body') || FONT; MONO = g('--font-mono') || MONO;
+  }
+  readTheme();
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readTheme); } catch (e) {}
+  new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // ---- 크기 ----
+  let scale = 1, dpr = 1;
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth || W;
+    scale = w / W;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(w * H / W * dpr);
+  }
+  new ResizeObserver(resize).observe(cv);
+  resize();
+
+  // ---- 모델 ----
+  const EQ = [
+    { name: '프레스 PLC', sig: '유압', cat: 'AF', unit: 'bar', v: 148.2 },
+    { name: '가열로 PLC', sig: '노 온도', cat: 'AS', unit: '℃', v: 812.0 },
+    { name: '컨베이어 PLC', sig: '운전 상태', cat: 'DI', v: 1 },
+    { name: '포장기 PLC', sig: '생산 수량', cat: 'CN', v: 20418 },
+    { name: '설비 알람', sig: '과열 경보', cat: 'AL', v: 0 },
+    { name: '유틸리티 HMI', sig: '냉각수 유량', cat: 'AF', unit: 'm³/h', v: 36.4 },
+  ];
+  const CAT_LABEL = { AF: '아날로그', AS: '완만 아날로그', DI: '디지털', CN: '카운터', AL: '알람' };
+  EQ.forEach((e, i) => { e.y = 92 + i * 76; e.down = false; e.badSent = false; e.pulse = 0; });
+  const LOSSLESS = c => c === 'DI' || c === 'CN' || c === 'AL';
+
+  function fmt(e) {
+    if (e.down) return '읽기 실패';
+    switch (e.cat) {
+      case 'AF': case 'AS': return e.v.toFixed(1) + ' ' + e.unit;
+      case 'DI': return e.v ? '운전' : '정지';
+      case 'CN': return e.v.toLocaleString('ko-KR') + ' 개';
+      default: return e.v ? '경보' : '정상';
+    }
+  }
+  function nextValue(e) {
+    switch (e.cat) {
+      case 'AF': e.v += (Math.random() - 0.5) * 2.4; return Math.random() < 0.5;
+      case 'AS': e.v += (Math.random() - 0.45) * 0.6; return Math.random() < 0.6;
+      case 'DI': if (Math.random() < 0.18) { e.v = 1 - e.v; return true; } return false;
+      case 'CN': if (Math.random() < 0.55) { e.v += 1; return true; } return false;
+      default: if (Math.random() < 0.12) { e.v = 1 - e.v; return true; } return false;
+    }
+  }
+
+  function mkC(i) {
+    return { i, cy: i ? 418 : 182, name: i ? '콜렉터 PC B01' : '콜렉터 PC A01', role: i ? 'standby' : 'active',
+      spool: [], ring: [], pubT: 0, session: false, birthSent: false, ccount: 0 };
+  }
+  const CL = [mkC(0), mkC(1)];
+  const NODE_W = 76, NODE_H = 54;
+  function N(c) {
+    const y = c.cy;
+    return { ad: { x: 352, y }, fi: { x: 452, y }, co: { x: 552, y }, sp: { x: 666, y }, out: { x: 772, y } };
+  }
+  const BRK = { x: 905, y: 300 };
+  const brokerPort = c => ({ x: 855, y: BRK.y + (c.i ? 22 : -22) });
+
+  let reach = 1, brokerUp = true, packets = [], timers = [];
+  let stats = { rec: 0, del: 0, flt: 0 };
+  let pollT = 0, POLL = 1.5, brokerFlash = 0, brokerMsg = '', brokerMsgT = 0, simT = 0;
+
+  function later(sec, fn) { timers.push({ t: simT + sec, fn }); }
+  function spawn(path, o) {
+    const p = Object.assign({ path, i: 0, x: path[0].x, y: path[0].y, speed: 300, r: 5, alpha: 1, fade: false, done: false }, o);
+    packets.push(p); return p;
+  }
+  function go(p, pts, next) { p.path = [{ x: p.x, y: p.y }, ...pts]; p.i = 0; p.done = false; p.onArrive = next; }
+  function fadeOut(p) { p.fade = true; p.done = true; }
+  function remove(p) { p.remove = true; }
+
+  // ---- 폴링 ----
+  function poll() {
+    EQ.forEach(e => {
+      e.pulse = 1;
+      if (e.down) {
+        if (!e.badSent) { e.badSent = true; emit(e, { bad: true, changed: true }); }
+        return;
+      }
+      let changed = nextValue(e);
+      if (e.badSent) { e.badSent = false; changed = true; } // 복구 직후 값은 품질 변화로 반드시 통과
+      if (reach >= 2) emit(e, { bad: false, changed });
+    });
+  }
+  function emit(e, info) {
+    if (reach < 2) return;
+    CL.forEach(c => {
+      if (c.role === 'dead') return;
+      const n = N(c);
+      const color = info.bad ? C.bad : LOSSLESS(e.cat) ? C.ll : C.acc;
+      const p = spawn([{ x: 196, y: e.y }, { x: 246, y: e.y }, { x: n.ad.x - NODE_W / 2, y: n.ad.y }],
+        { color, cat: e.cat, bad: info.bad, changed: info.changed, c, label: info.bad ? 'Bad' : null, r: c.role === 'standby' ? 3.6 : 5, speed: 320 });
+      p.onArrive = atAdapter;
+    });
+  }
+  function atAdapter(p) {
+    const c = p.c, n = N(c);
+    if (c.role === 'dead') return fadeOut(p);
+    if (c.role === 'standby') {
+      go(p, [{ x: n.ad.x + NODE_W / 2, y: n.ad.y }, { x: 420, y: n.ad.y }], q => { c.ring.push(1); if (c.ring.length > 28) c.ring.shift(); remove(q); });
+      return;
+    }
+    if (reach <= 2) return go(p, [{ x: n.ad.x + 10, y: n.ad.y }], fadeOut);
+    go(p, [{ x: n.ad.x + NODE_W / 2, y: n.ad.y }, { x: n.fi.x - NODE_W / 2, y: n.fi.y }], atFilter);
+  }
+  function atFilter(p) {
+    const c = p.c, n = N(c);
+    if (c.role !== 'active') return fadeOut(p);
+    if (!p.changed && !p.bad) { stats.flt++; p.color = C.muted; p.label = '변화 없음'; return go(p, [{ x: n.fi.x, y: n.fi.y - 4 }], fadeOut); }
+    if (reach <= 3) return go(p, [{ x: n.fi.x + NODE_W / 2 + 8, y: n.fi.y }], fadeOut);
+    go(p, [{ x: n.fi.x + NODE_W / 2, y: n.fi.y }, { x: n.co.x - NODE_W / 2, y: n.co.y }], atCompress);
+  }
+  function atCompress(p) {
+    const c = p.c, n = N(c);
+    if (c.role !== 'active') return fadeOut(p);
+    if (p.cat === 'AS' && !p.bad) {
+      c.ccount++;
+      if (c.ccount % 3 !== 0) { stats.flt++; p.color = C.muted; return go(p, [{ x: n.co.x, y: n.co.y }], fadeOut); }
+    }
+    if (reach <= 4) return go(p, [{ x: n.co.x + NODE_W / 2 + 8, y: n.co.y }], fadeOut);
+    go(p, [{ x: n.co.x + NODE_W / 2, y: n.co.y }, { x: n.sp.x - 50, y: n.sp.y }], atSpool);
+  }
+  function atSpool(p) {
+    const c = p.c;
+    if (c.role !== 'active') return fadeOut(p);
+    enqueue(c, { lane: (LOSSLESS(p.cat) || p.bad) ? 'P' : 'N', hist: !brokerUp || pending(c) > 8, bad: p.bad });
+    remove(p);
+  }
+  function enqueue(c, item) { item.fl = false; c.spool.push(item); stats.rec++; }
+  const pending = c => c.spool.length;
+
+  // ---- 발행 ----
+  function publish(c, dt) {
+    if (c.role !== 'active' || reach < 6) return;
+    const n = N(c);
+    if (!brokerUp) { c.session = false; c.birthSent = false; return; }
+    if (!c.session) {
+      if (!c.birthSent) {
+        c.birthSent = true;
+        spawn([{ x: n.sp.x + 50, y: n.sp.y }, { x: n.out.x + NODE_W / 2, y: n.out.y }, brokerPort(c)],
+          { color: C.acc, birth: true, r: 9, speed: 260, onArrive: q => { c.session = true; brokerFlash = 1; say('NBIRTH · 전체 현재값'); remove(q); } });
+      }
+      return;
+    }
+    c.pubT -= dt;
+    if (c.pubT > 0) return;
+    const backlog = c.spool.filter(x => !x.fl).length;
+    c.pubT = backlog > 8 ? 0.11 : 0.4;
+    const item = c.spool.find(x => !x.fl && x.lane === 'P') || c.spool.find(x => !x.fl);
+    if (!item) return;
+    item.fl = true;
+    const color = item.bad ? C.bad : item.hist ? C.warn : item.lane === 'P' ? C.ll : C.acc;
+    spawn([{ x: n.sp.x + 50, y: n.sp.y }, { x: n.out.x + NODE_W / 2, y: n.out.y }, brokerPort(c)], {
+      color, r: 4.6, speed: 380,
+      onArrive: q => {
+        if (!brokerUp || c.role !== 'active') { item.fl = false; return fadeOut(q); }
+        brokerFlash = 1;
+        remove(q);
+        spawn([brokerPort(c), { x: n.out.x + NODE_W / 2, y: n.out.y }, { x: n.sp.x + 50, y: n.sp.y }], {
+          color: C.ok, r: 3.2, speed: 420, ack: true,
+          onArrive: a => { const k = c.spool.indexOf(item); if (k >= 0) { c.spool.splice(k, 1); stats.del++; } remove(a); },
+        });
+      },
+    });
+  }
+  function say(msg) { brokerMsg = msg; brokerMsgT = 2.2; }
+
+  function setRole(c, role) { if (c.role !== role) { c.role = role; c.session = false; c.birthSent = false; } }
+  function killCollector(c) {
+    c.role = 'dead'; c.session = false; c.birthSent = false;
+    packets.forEach(p => { if (p.c === c) fadeOut(p); });
+    say('NDEATH · ' + c.name.replace('콜렉터 PC ', '') + ' 종료');
+  }
+  function promote(c) {
+    setRole(c, 'active');
+    const n = N(c);
+    const k = Math.min(c.ring.length, 14);
+    for (let j = 0; j < k; j++) {
+      later(j * 0.12, () => spawn([{ x: 497, y: n.ad.y }, { x: n.sp.x - 50, y: n.sp.y }],
+        { color: C.warn, r: 4.4, speed: 340, onArrive: q => { enqueue(c, { lane: j % 3 === 0 ? 'P' : 'N', hist: true, bad: false }); remove(q); } }));
+    }
+    c.ring = [];
+    say(c.name.replace('콜렉터 PC ', '') + ' 승격 · 링버퍼 백필');
+  }
+
+  // ---- 장면 ----
+  const SC = [
+    { chip: '설비', title: '여러 설비가 동시에 값을 만듭니다', reach: 1, dur: 9,
+      text: '프레스 유압, 가열로 온도, 컨베이어 운전 상태, 생산 수량, 설비 알람처럼 공장의 설비마다 종류가 다른 값이 쉬지 않고 바뀝니다. 콜렉터의 일은 이 값을 하나도 잃지 않고 본사까지 기록하는 것입니다.',
+      enter() { resetAll(); } },
+    { chip: '폴링', title: '콜렉터가 주기적으로 모든 설비를 읽습니다', reach: 2, dur: 10, focus: 'ad',
+      text: 'HMI 어댑터가 정해진 주기(기본 1초)로 모든 설비의 값을 한 번에 읽습니다. 중요 사이트에서는 대기 PC(B01)도 같은 값을 읽어 최근 60초를 링버퍼에 보관해 둡니다.' },
+    { chip: '필터', title: '의미 있게 바뀐 값만 골라냅니다', reach: 3, dur: 11, focus: 'fi',
+      text: '예외 필터가 마지막으로 보낸 값과 비교해 기준 이상 바뀐 값만 통과시킵니다. 알람·디지털·카운터는 바뀌면 반드시 통과합니다. 여기서 줄어든 값은 유실이 아니라 "변화 없음"입니다.' },
+    { chip: '압축', title: '천천히 변하는 값은 한 번 더 줄입니다', reach: 4, dur: 10, focus: 'co',
+      text: '가열로 온도처럼 완만하게 변하는 값은 압축합니다. 남긴 점을 직선으로 이으면 버린 점과의 오차가 정해진 한도 이하로 유지되므로, 추세는 그대로 남고 전송량만 줄어듭니다.' },
+    { chip: '스풀', title: '보내기 전에 먼저 디스크에 기록합니다', reach: 5, dur: 11, focus: 'sp',
+      text: '통과한 값은 네트워크로 바로 보내지 않고 PC 디스크의 스풀에 먼저 씁니다. 알람·디지털·카운터와 통신 이상은 Priority 칸, 아날로그는 Normal 칸에 쌓이며 Priority는 어떤 경우에도 버리지 않습니다.' },
+    { chip: '전송·확인', title: '브로커가 받았다고 확인한 뒤에만 지웁니다', reach: 6, dur: 12, focus: 'out',
+      text: '연결되면 먼저 전체 현재값(NBIRTH)을 보내고, 이후 Priority부터 차례로 보냅니다. 브로커의 확인(초록)이 돌아와야 스풀에서 지웁니다. 확인이 없으면 다시 보냅니다.',
+      enter() { CL[0].session = false; CL[0].birthSent = false; } },
+    { chip: '단절', title: '네트워크가 끊겨도 수집과 기록은 계속됩니다', reach: 6, dur: 11, focus: 'sp',
+      text: '브로커나 사내 WAN이 끊기면 전송만 멈춥니다. 설비 읽기와 디스크 기록은 그대로 계속되고, 확인받지 못한 값은 지우지 않으므로 스풀에 차곡차곡 쌓입니다.',
+      enter() { brokerUp = false; say('연결 끊김'); } },
+    { chip: '복구', title: '복구되면 쌓인 값을 빠르게 내보냅니다', reach: 6, dur: 12, focus: 'out',
+      text: '다시 연결되면 NBIRTH로 현재 상태부터 맞추고, 쌓인 값을 Priority부터 빠르게 내보냅니다. 늦게 가는 값(주황)에는 지연 전송 표시가 붙고 원래 발생 시각은 바뀌지 않습니다.',
+      enter() {
+        brokerUp = false;
+        const a = CL[0];
+        while (a.spool.length < 18) enqueue(a, { lane: a.spool.length % 3 === 0 ? 'P' : 'N', hist: true, bad: false });
+      },
+      at: [[1.0, () => { brokerUp = true; say('연결 복구'); }]] },
+    { chip: 'PLC 두절', title: '설비 통신이 끊기면 Bad를 한 번만 기록합니다', reach: 6, dur: 12, focus: 'fi',
+      text: '프레스 PLC를 읽지 못하면 이전 값을 반복하지 않고 Bad(빨강)를 한 번 기록합니다. 통신이 돌아오면 바로 정상 값을 보내므로, 끊긴 구간이 데이터에 정확히 남습니다.',
+      at: [[1.0, () => { EQ[0].down = true; }], [8.0, () => { EQ[0].down = false; }]] },
+    { chip: '장애 전환', title: '콜렉터 PC가 멈추면 대기 PC가 이어받습니다', reach: 6, dur: 14,
+      text: 'A01이 멈추면 브로커가 A01의 종료(NDEATH)를 알립니다. B01은 PC 간 연결이 끊기고 브로커에서도 종료가 확인될 때만 승격하며, 링버퍼에 있던 값을 지연 전송으로 채워 그 사이 공백을 메웁니다.',
+      at: [[1.8, () => killCollector(CL[0])], [4.6, () => promote(CL[1])]] },
+    { chip: '정리', title: '여러 설비의 값을 잃지 않고 기록하는 구성', reach: 6, dur: 14,
+      text: '설비마다 읽고, 바뀐 값만 고르고, 디스크에 먼저 쓰고, 확인받은 뒤 지웁니다. 네트워크·설비·PC 중 어느 곳이 멈춰도 값은 디스크와 대기 PC에 남아 결국 본사에 기록됩니다. 지금은 B01이 Active, 복구된 A01이 Standby입니다.',
+      enter() { setRole(CL[0], 'standby'); CL[0].spool = []; setRole(CL[1], 'active'); } },
+  ];
+
+  let si = 0, st = 0, fired = new Set();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let playing = !reduce;
+
+  function resetAll() {
+    CL.forEach(c => { c.spool = []; c.ring = []; c.session = false; c.birthSent = false; c.ccount = 0; });
+    stats = { rec: 0, del: 0, flt: 0 };
+  }
+  function show(i) {
+    si = (i + SC.length) % SC.length; st = 0; fired = new Set(); timers = [];
+    packets = [];
+    CL.forEach(c => c.spool.forEach(x => { x.fl = false; }));
+    reach = SC[si].reach; brokerUp = true;
+    EQ.forEach(e => { e.down = false; e.badSent = false; });
+    if (si <= 8) { setRole(CL[0], 'active'); setRole(CL[1], 'standby'); }
+    if (si === 9) { setRole(CL[0], 'active'); setRole(CL[1], 'standby'); for (let k = 0; k < 20; k++) CL[1].ring.push(1); }
+    if (SC[si].enter) SC[si].enter();
+    renderSubtitle();
+  }
+
+  const $ = id => document.getElementById(id);
+  const chips = $('flow-chips');
+  SC.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = s.chip; b.id = 'flow-chip-' + i;
+    b.addEventListener('click', () => { show(i); });
+    chips.appendChild(b);
+  });
+  function renderSubtitle() {
+    $('sub-step').textContent = (si + 1) + ' / ' + SC.length + ' · ' + SC[si].chip;
+    $('sub-title').textContent = SC[si].title;
+    $('sub-text').textContent = SC[si].text;
+    [...chips.children].forEach((b, i) => { if (i === si) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  }
+  function setPlaying(v) { playing = v; $('flow-play').textContent = playing ? '일시정지' : '재생'; }
+  $('flow-play').addEventListener('click', () => setPlaying(!playing));
+  $('flow-prev').addEventListener('click', () => show(si - 1));
+  $('flow-next').addEventListener('click', () => show(si + 1));
+  $('flow-player').addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { show(si + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { show(si - 1); e.preventDefault(); }
+  });
+  setPlaying(playing);
+
+  let visible = true;
+  try { new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(cv); } catch (e) {}
+
+  // ---- 갱신 ----
+  function update(dt) {
+    simT += dt;
+    st += dt;
+    const s = SC[si];
+    (s.at || []).forEach(([t, fn], k) => { if (st >= t && !fired.has(k)) { fired.add(k); fn(); } });
+    timers = timers.filter(t => { if (simT >= t.t) { t.fn(); return false; } return true; });
+    pollT -= dt;
+    if (pollT <= 0) { pollT = POLL; poll(); }
+    CL.forEach(c => publish(c, dt));
+    packets.forEach(p => {
+      if (p.fade) { p.alpha -= dt * 2.2; if (p.alpha <= 0) p.remove = true; return; }
+      let move = p.speed * dt;
+      while (move > 0 && p.i < p.path.length - 1) {
+        const a = p.path[p.i + 1], dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
+        if (d <= move) { p.x = a.x; p.y = a.y; p.i++; move -= d; } else { p.x += dx / d * move; p.y += dy / d * move; move = 0; }
+      }
+      if (p.i >= p.path.length - 1 && !p.done) { p.done = true; if (p.onArrive) p.onArrive(p); else remove(p); }
+    });
+    packets = packets.filter(p => !p.remove);
+    EQ.forEach(e => { e.pulse = Math.max(0, e.pulse - dt * 1.6); });
+    brokerFlash = Math.max(0, brokerFlash - dt * 2.5);
+    brokerMsgT = Math.max(0, brokerMsgT - dt);
+    if (playing && st >= s.dur) show(si + 1);
+    $('sub-prog').style.width = Math.min(100, st / s.dur * 100) + '%';
+  }
+
+  // ---- 그리기 ----
+  function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+  function text(s, x, y, size, color, weight, font, align) {
+    ctx.font = (weight || 400) + ' ' + size + 'px ' + (font || FONT);
+    ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+  }
+  function zone(x, y, w, h, fill, label) {
+    rr(x, y, w, h, 10); ctx.fillStyle = fill; ctx.fill();
+    text(label, x + 12, y + 16, 11, C.muted, 500, MONO);
+  }
+  function node(pt, title, sub, on, focus) {
+    ctx.globalAlpha = on ? 1 : 0.28;
+    rr(pt.x - NODE_W / 2, pt.y - NODE_H / 2, NODE_W, NODE_H, 7);
+    ctx.fillStyle = focus ? C.accSoft : C.bg; ctx.fill();
+    ctx.lineWidth = focus ? 2 : 1.2; ctx.strokeStyle = focus ? C.acc : C.line; ctx.stroke();
+    text(title, pt.x, pt.y - 8, 12, C.ink, 700, FONT, 'center');
+    text(sub, pt.x, pt.y + 11, 10, C.muted, 400, FONT, 'center');
+    ctx.globalAlpha = 1;
+  }
+  function drawSpool(c, n, on, focus) {
+    const x = n.sp.x - 50, y = n.sp.y - 60, w = 100, h = 120;
+    ctx.globalAlpha = on ? 1 : 0.28;
+    rr(x, y, w, h, 8); ctx.fillStyle = focus ? C.accSoft : C.bg; ctx.fill();
+    ctx.lineWidth = focus ? 2 : 1.2; ctx.strokeStyle = focus ? C.acc : C.line; ctx.stroke();
+    text('스풀 (디스크)', x + w / 2, y + 12, 11, C.ink, 700, FONT, 'center');
+    const lanes = [['P', 'Priority', y + 26], ['N', 'Normal', y + 72]];
+    lanes.forEach(([key, label, ly]) => {
+      const items = c.spool.filter(it => it.lane === key);
+      text(label + ' ' + items.length, x + 6, ly + 2, 9.5, C.muted, 500, MONO);
+      items.slice(0, 30).forEach((it, k) => {
+        const bx = x + 6 + (k % 10) * 9, by = ly + 10 + Math.floor(k / 10) * 10;
+        ctx.fillStyle = it.bad ? C.bad : it.hist ? C.warn : key === 'P' ? C.ll : C.acc;
+        if (it.fl) { ctx.globalAlpha = (on ? 1 : 0.28) * 0.35; }
+        ctx.fillRect(bx, by, 7, 7);
+        ctx.globalAlpha = on ? 1 : 0.28;
+      });
+      if (items.length > 30) text('+' + (items.length - 30), x + w - 6, ly + 2, 9.5, C.muted, 500, MONO, 'right');
+    });
+    ctx.globalAlpha = 1;
+  }
+  function drawCollector(c) {
+    const n = N(c), top = c.cy - 82, f = SC[si].focus;
+    rr(292, top, 528, 164, 10);
+    ctx.fillStyle = c.role === 'dead' ? C.badSoft : C.it; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = c.role === 'dead' ? C.bad : C.line; ctx.stroke();
+    text(c.name, 306, top + 16, 12.5, C.ink, 700);
+    const chip = c.role === 'active' ? ['Active · 발행', C.acc] : c.role === 'standby' ? ['Standby · 대기', C.muted] : ['PC 중단', C.bad];
+    text(chip[0], 420, top + 16, 11, chip[1], 500, MONO);
+    if (c.role === 'dead') {
+      text('✕', 556, c.cy + 6, 46, C.bad, 700, FONT, 'center');
+      text('프로세스·PC 정지 → 브로커가 NDEATH 발행', 556, c.cy + 52, 11, C.bad, 500, FONT, 'center');
+      return;
+    }
+    if (c.role === 'standby') {
+      node(n.ad, 'HMI 어댑터', '같이 폴링', reach >= 2, false);
+      const x = 420, y = c.cy - 27, w = 172;
+      rr(x, y, w, 54, 7); ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.2; ctx.stroke();
+      text('링버퍼 · 최근 60초', x + w / 2, y + 14, 11.5, C.ink, 700, FONT, 'center');
+      const frac = Math.min(1, c.ring.length / 28);
+      rr(x + 10, y + 30, w - 20, 10, 4); ctx.fillStyle = C.page; ctx.fill();
+      rr(x + 10, y + 30, (w - 20) * frac, 10, 4); ctx.fillStyle = C.warn; ctx.fill();
+      drawSpool(c, n, false, false);
+      node(n.out, '발행', '하지 않음', false, false);
+      return;
+    }
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(n.ad.x, c.cy); ctx.lineTo(n.out.x, c.cy); ctx.stroke();
+    node(n.ad, 'HMI 어댑터', '설비 폴링', reach >= 2, f === 'ad');
+    node(n.fi, '예외 필터', '바뀐 값만', reach >= 3, f === 'fi');
+    node(n.co, '압축', '완만한 값', reach >= 4, f === 'co');
+    drawSpool(c, n, reach >= 5, f === 'sp');
+    node(n.out, '발행', 'Sparkplug', reach >= 6, f === 'out');
+  }
+  function drawLinks() {
+    CL.forEach(c => {
+      if (c.role === 'dead') return;
+      const n = N(c), a = { x: n.out.x + NODE_W / 2, y: n.out.y }, b = brokerPort(c);
+      ctx.save();
+      ctx.lineWidth = 2;
+      if (c.role === 'standby' || reach < 6) { ctx.setLineDash([5, 4]); ctx.strokeStyle = C.line; }
+      else if (!brokerUp) { ctx.setLineDash([4, 4]); ctx.strokeStyle = C.bad; }
+      else ctx.strokeStyle = C.acc;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.restore();
+      if (c.role === 'active' && reach >= 6 && !brokerUp) {
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        text('✕', mx, my, 20, C.bad, 700, FONT, 'center');
+        text('단절', mx, my + 18, 10.5, C.bad, 500, FONT, 'center');
+      }
+    });
+    // 설비 → 어댑터 배선
+    if (reach >= 2) {
+      ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+      EQ.forEach(e => CL.forEach(c => {
+        if (c.role === 'dead') return;
+        const n = N(c);
+        ctx.beginPath(); ctx.moveTo(196, e.y); ctx.lineTo(246, e.y); ctx.lineTo(n.ad.x - NODE_W / 2, n.ad.y); ctx.stroke();
+      }));
+    }
+  }
+  function drawEquipment() {
+    EQ.forEach(e => {
+      const x = 26, y = e.y - 30, w = 170, h = 60;
+      rr(x, y, w, h, 7); ctx.fillStyle = C.bg; ctx.fill();
+      ctx.lineWidth = e.down ? 2 : 1.2; ctx.strokeStyle = e.down ? C.bad : C.line; ctx.stroke();
+      text(e.name, x + 10, y + 15, 12, C.ink, 700);
+      text(CAT_LABEL[e.cat], x + w - 8, y + 15, 9.5, LOSSLESS(e.cat) ? C.ll : C.acc, 500, MONO, 'right');
+      text(e.sig, x + 10, y + 33, 10.5, C.muted);
+      const col = e.down ? C.bad : C.ink;
+      text(fmt(e), x + 10, y + 49, 11.5, col, 500, MONO);
+      ctx.beginPath(); ctx.arc(x + w - 12, y + 44, 4 + e.pulse * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = e.down ? C.bad : LOSSLESS(e.cat) ? C.ll : C.acc;
+      ctx.globalAlpha = e.down ? 1 : 0.35 + e.pulse * 0.65; ctx.fill(); ctx.globalAlpha = 1;
+    });
+  }
+  function drawBroker() {
+    const x = 852, y = 240, w = 110, h = 120;
+    rr(x, y, w, h, 9); ctx.fillStyle = brokerFlash > 0 ? C.accSoft : C.bg; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = brokerUp ? C.acc : C.bad; ctx.stroke();
+    text('MQTT', x + w / 2, y + 40, 13, C.ink, 700, FONT, 'center');
+    text('브로커', x + w / 2, y + 58, 13, C.ink, 700, FONT, 'center');
+    text(brokerUp ? 'TLS · QoS 1' : '연결 안 됨', x + w / 2, y + 82, 10, brokerUp ? C.muted : C.bad, 500, MONO, 'center');
+    text('→ 수신·저장', x + w / 2, y + 102, 10, C.muted, 400, FONT, 'center');
+    if (brokerMsgT > 0) {
+      ctx.globalAlpha = Math.min(1, brokerMsgT);
+      text(brokerMsg, x + w / 2, y - 18, 11, C.ink, 700, FONT, 'center');
+      ctx.globalAlpha = 1;
+    }
+  }
+  function drawPackets() {
+    packets.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      if (p.birth) {
+        rr(p.x - 26, p.y - 10, 52, 20, 10); ctx.fillStyle = C.acc; ctx.fill();
+        text('NBIRTH', p.x, p.y + 0.5, 10, C.bg, 700, MONO, 'center');
+      } else {
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fillStyle = p.color; ctx.fill();
+        if (p.label) text(p.label, p.x, p.y - 12, 10, p.color, 700, FONT, 'center');
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+  function drawStats() {
+    const y = 532, total = CL.reduce((s, c) => s + c.spool.length, 0);
+    const items = [['디스크 기록', stats.rec], ['브로커 확인', stats.del], ['전송 대기', total], ['변화 없어 줄인 값', stats.flt], ['유실', 0]];
+    let x = 300;
+    items.forEach(([k, v]) => {
+      text(k, x, y, 10.5, C.muted, 400);
+      ctx.font = '400 10.5px ' + FONT;
+      const kw = ctx.measureText(k).width;
+      text(String(v), x + kw + 6, y, 12, k === '유실' ? C.ok : C.ink, 700, MONO);
+      ctx.font = '700 12px ' + MONO;
+      x += kw + ctx.measureText(String(v)).width + 26;
+    });
+  }
+  function draw() {
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+    zone(12, 28, 196, 504, C.ot, '설비망 (OT) · 여러 설비');
+    zone(838, 28, 150, 504, C.cloud, '본사');
+    drawLinks();
+    CL.forEach(drawCollector);
+    drawBroker();
+    drawEquipment();
+    drawPackets();
+    drawStats();
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (visible) { update(dt); draw(); }
+    requestAnimationFrame(frame);
+  }
+  show(0);
+  pollT = 0.3;
+  draw();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>

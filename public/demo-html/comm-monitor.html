@@ -1,0 +1,1133 @@
+<!doctype html><html><head><script data-ax-guard>
+(() => {
+  'use strict';
+  // ax-prototype D-86: original draft page, real server connection disabled.
+  const blocked = (u) => {
+    try {
+      const url = new URL(String(u && u.url ? u.url : u), location.href);
+      if (url.protocol === 'data:' || url.protocol === 'blob:') return false;
+      return url.origin !== location.origin || /^\/(hist|sys)\//.test(url.pathname);
+    } catch { return true; }
+  };
+  const fail = () => Promise.reject(new TypeError('ax-prototype: 원본 시안의 실제 서버 연결은 꺼져 있습니다'));
+  const f = window.fetch.bind(window);
+  window.fetch = (input, init) => (blocked(input) ? fail() : f(input, init));
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+    if (blocked(u)) throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다');
+    return open.call(this, m, u, ...rest);
+  };
+  window.WebSocket = function () { throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다'); };
+  if (navigator.sendBeacon) navigator.sendBeacon = () => false;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('dcsPoc.')) localStorage.removeItem(k); } catch { /* storage blocked */ }
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { if (this.id === 'connDlg') return; return show.call(this); };
+  const css = document.createElement('style');
+  css.textContent = '#connDlg,#btnConn,[data-act="conn"],[data-m="conn"]{display:none!important}';
+  document.documentElement.appendChild(css);
+})();
+</script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>설비 통신 관제</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 레이아웃: 관제실(NOC) 화면 — 상단 상태 바 / 왼쪽 자산 트리 · 가운데 확대 가능한 토폴로지 맵 · 오른쪽 상세 / 하단 이벤트 로그.
+   관제 화면 특성상 어두운 단일 테마로 고정한다. */
+:root {
+  --bg: #0a1015;
+  --panel: #0f171e;
+  --panel2: #142029;
+  --panel3: #1a2732;
+  --line: #233340;
+  --line2: #31465a;
+  --ink: #dbe6ed;
+  --muted: #8c9daa;
+  --faint: #5d6e7b;
+  --ok: #3fcf7c;
+  --warn: #f2c34f;
+  --delay: #ff8c42;
+  --crit: #ff4f5e;
+  --info: #5cabff;
+  --flow: #39c3cb;
+  --sel: #eaf3f9;
+  --font-body: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px 24px; display: grid; gap: 10px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: var(--ink); }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+
+/* 상단 바 */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.brand { display: grid; gap: 1px; }
+.brand b { font-size: 1.05rem; letter-spacing: 0.01em; }
+.brand span { color: var(--muted); font-size: 0.78rem; }
+.sim { font-family: var(--font-mono); font-size: 0.72rem; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 4px; padding: 1px 6px; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.count { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); font-size: 0.82rem; }
+.count b { font-family: var(--font-mono); font-size: 1rem; }
+.count i, .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.kpis { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; }
+.kpi { display: grid; gap: 0; }
+.kpi span { color: var(--muted); font-size: 0.72rem; }
+.kpi b { font-family: var(--font-mono); font-size: 0.95rem; font-weight: 500; }
+.clock { font-family: var(--font-mono); color: var(--muted); font-size: 0.85rem; }
+
+.c-ok { background: var(--ok); } .c-warn { background: var(--warn); } .c-delay { background: var(--delay); } .c-crit { background: var(--crit); } .c-info { background: var(--info); }
+
+/* 본문 그리드 */
+.app { display: grid; grid-template-columns: 250px minmax(0, 1fr) 340px; gap: 10px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.panel-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em; }
+.panel-h b { color: var(--ink); font-size: 0.85rem; letter-spacing: 0; }
+
+/* 트리 */
+.tree { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 640px; }
+.tree input { margin: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+.tree-body { overflow: auto; padding: 2px 6px 10px; }
+.tree ul { list-style: none; margin: 0; padding: 0 0 0 12px; }
+.tree > .tree-body > ul { padding-left: 0; }
+.tree li { margin: 0; }
+.tree summary { list-style: none; cursor: pointer; }
+.tree summary::-webkit-details-marker { display: none; }
+.titem { display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 5px; font-size: 0.86rem; width: 100%; text-align: left; background: none; border: 0; }
+.titem:hover { background: var(--panel2); }
+.titem.sel { background: var(--panel3); outline: 1px solid var(--line2); }
+.titem .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titem .tmeta { font-family: var(--font-mono); font-size: 0.72rem; color: var(--faint); }
+summary .titem::before { content: "▸"; color: var(--faint); font-size: 0.7rem; width: 8px; }
+details[open] > summary .titem::before { content: "▾"; }
+.titem.leaf::before { content: ""; width: 8px; }
+
+/* 맵 */
+.mapwrap { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 640px; overflow: hidden; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.toolbar button, .toolbar select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; font-size: 0.82rem; }
+.toolbar button:hover { border-color: var(--line2); }
+.lod { display: flex; gap: 2px; margin-left: 4px; }
+.lod span { font-size: 0.74rem; padding: 2px 8px; border-radius: 4px; color: var(--faint); border: 1px solid transparent; }
+.lod span.on { color: var(--ink); border-color: var(--line2); background: var(--panel3); }
+.hint { color: var(--faint); font-size: 0.76rem; margin-left: auto; }
+#map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; background:
+  radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 0) 0 0 / 22px 22px, var(--bg); }
+#map.dragging { cursor: grabbing; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 0.75rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend .ln { width: 18px; height: 0; border-top: 2px dashed var(--flow); display: inline-block; }
+
+/* SVG 노드 */
+.region { fill: color-mix(in srgb, var(--panel) 85%, transparent); stroke: var(--line2); stroke-width: 2; }
+.s-warn > .region { stroke: var(--warn); } .s-delay > .region { stroke: var(--delay); } .s-crit > .region { stroke: var(--crit); stroke-width: 4; }
+.box { fill: var(--panel2); stroke: var(--line2); stroke-width: 1.5; }
+.node { cursor: pointer; }
+.node:hover .box { stroke: var(--muted); }
+.s-warn > .box { stroke: var(--warn); } .s-delay > .box { stroke: var(--delay); } .s-crit > .box { stroke: var(--crit); stroke-width: 2.6; fill: color-mix(in srgb, var(--crit) 14%, var(--panel2)); }
+.sel > .box, .sel > .region { stroke: var(--sel) !important; stroke-width: 3.5 !important; }
+.stripe { fill: var(--ok); }
+.s-warn > .stripe { fill: var(--warn); } .s-delay > .stripe { fill: var(--delay); } .s-crit > .stripe { fill: var(--crit); }
+.s-crit > .stripe { animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+.t-name { fill: var(--ink); font-family: var(--font-body); font-weight: 700; }
+.t-sub { fill: var(--muted); font-family: var(--font-body); }
+.t-m { fill: var(--muted); font-family: var(--font-mono); }
+.t-v { fill: var(--ink); font-family: var(--font-mono); }
+.t-state { font-family: var(--font-mono); font-weight: 600; fill: var(--ok); }
+.s-warn .t-state { fill: var(--warn); } .s-delay .t-state { fill: var(--delay); } .s-crit .t-state { fill: var(--crit); }
+.t-big { fill: var(--ink); font-family: var(--font-body); font-weight: 700; }
+.t-issue-crit { fill: var(--crit); } .t-issue-delay { fill: var(--delay); } .t-issue-warn { fill: var(--warn); } .t-issue-ok { fill: var(--ok); }
+.role-act { fill: var(--flow); } .role-sb { fill: var(--muted); } .role-dead { fill: var(--crit); }
+
+.link { fill: none; stroke: var(--flow); stroke-width: 2; stroke-dasharray: 10 12; animation: flow 1.1s linear infinite; opacity: 0.9; }
+.link.wan { stroke-width: 5; stroke-dasharray: 18 16; }
+.link.s-warn { stroke: var(--warn); }
+.link.s-delay { stroke: var(--delay); animation-duration: 3.2s; }
+.link.s-crit { stroke: var(--crit); animation: none; stroke-dasharray: 6 8; }
+.link.passive { stroke: var(--line2); animation: none; stroke-dasharray: 3 6; opacity: 0.8; }
+.link.peer { stroke: var(--muted); animation: none; stroke-dasharray: 2 5; stroke-width: 2; }
+.link.peer.s-crit { stroke: var(--crit); }
+@keyframes flow { to { stroke-dashoffset: -44; } }
+.lbl-wan { font-family: var(--font-mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 6px; }
+
+/* 확대 단계별 표시(semantic zoom) */
+.lod1, .lod2, .lod3 { transition: opacity 0.25s; }
+#map[data-lod="1"] .lod2, #map[data-lod="1"] .lod3, #map[data-lod="2"] .lod3 { opacity: 0; pointer-events: none; }
+#map[data-lod="2"] .lod1, #map[data-lod="3"] .lod1 { opacity: 0; pointer-events: none; }
+
+/* 상세 패널 */
+.detail { height: 640px; overflow: auto; }
+.d-body { padding: 12px 14px 16px; display: grid; gap: 14px; }
+.d-head { display: grid; gap: 4px; }
+.d-type { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); letter-spacing: 0.06em; }
+.d-head h2 { margin: 0; font-size: 1.15rem; text-wrap: balance; }
+.d-path { color: var(--faint); font-size: 0.78rem; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 0.74rem; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
+.p-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }
+.p-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.p-delay { color: var(--delay); background: color-mix(in srgb, var(--delay) 16%, transparent); }
+.p-crit { color: var(--crit); background: color-mix(in srgb, var(--crit) 17%, transparent); }
+.p-info { color: var(--info); background: color-mix(in srgb, var(--info) 15%, transparent); }
+.reason { font-size: 0.86rem; color: var(--ink); background: var(--panel2); border-left: 3px solid var(--line2); padding: 6px 10px; }
+.reason.r-crit { border-left-color: var(--crit); } .reason.r-delay { border-left-color: var(--delay); } .reason.r-warn { border-left-color: var(--warn); } .reason.r-ok { border-left-color: var(--ok); }
+.mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.metric { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; display: grid; gap: 1px; }
+.metric span { color: var(--muted); font-size: 0.72rem; }
+.metric b { font-family: var(--font-mono); font-weight: 500; font-size: 0.98rem; }
+.metric b.bad { color: var(--crit); } .metric b.dl { color: var(--delay); } .metric b.wn { color: var(--warn); }
+.spark { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 9px 6px; display: grid; gap: 4px; }
+.spark-h { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
+.spark-h b { font-family: var(--font-mono); color: var(--ink); font-weight: 500; }
+.spark svg { width: 100%; height: 56px; display: block; }
+.barwrap { display: grid; gap: 3px; }
+.barwrap .bt { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
+.barwrap .bt b { font-family: var(--font-mono); color: var(--ink); font-weight: 500; }
+.bar-o { height: 6px; background: var(--panel3); border-radius: 3px; overflow: hidden; }
+.bar-o i { display: block; height: 100%; background: var(--flow); }
+.sect { display: grid; gap: 6px; }
+.sect > h3 { margin: 0; font-size: 0.76rem; color: var(--muted); font-weight: 500; letter-spacing: 0.05em; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; font-size: 0.82rem; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--font-mono); }
+.pathline { font-size: 0.8rem; color: var(--muted); line-height: 1.7; }
+.pathline b { color: var(--ink); font-weight: 500; }
+.mini { display: grid; gap: 2px; }
+.mini button { display: flex; gap: 8px; align-items: center; background: none; border: 0; padding: 4px 4px; border-radius: 4px; text-align: left; font-size: 0.83rem; }
+.mini button:hover { background: var(--panel2); }
+.mini button .mn { flex: 1; min-width: 0; }
+.mini button .mv { font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); }
+.evs { display: grid; gap: 4px; }
+.ev { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; font-size: 0.8rem; padding: 5px 0; border-top: 1px solid var(--line); }
+.ev time { font-family: var(--font-mono); color: var(--faint); font-size: 0.74rem; }
+.ev p { margin: 0; grid-column: 1 / -1; }
+.foot { color: var(--faint); font-size: 0.74rem; }
+
+/* 이벤트 로그 */
+.events { display: grid; }
+.ev-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.ev-tools .panel-title { font-size: 0.85rem; font-weight: 700; margin-right: 6px; }
+.chipbtn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 0.78rem; }
+.chipbtn[aria-pressed="false"] { opacity: 0.45; }
+.chipbtn b { font-family: var(--font-mono); font-weight: 500; }
+.tbl { overflow: auto; max-height: 300px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 760px; }
+th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 500; color: var(--muted); font-size: 0.74rem; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--panel2); }
+tr.open td:first-child { box-shadow: inset 3px 0 0 var(--crit); }
+tr.open.sv-delay td:first-child { box-shadow: inset 3px 0 0 var(--delay); }
+tr.open.sv-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+td.t { font-family: var(--font-mono); color: var(--muted); white-space: nowrap; }
+td.loc { color: var(--muted); white-space: nowrap; }
+td.st { white-space: nowrap; font-size: 0.76rem; color: var(--faint); }
+td.st.live { color: var(--ink); }
+
+/* 아이콘 */
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.ic.sm { width: 13px; height: 13px; vertical-align: -2px; }
+.ic.lg { width: 26px; height: 26px; }
+.k-ok { color: var(--ok); } .k-warn { color: var(--warn); } .k-delay { color: var(--delay); } .k-crit { color: var(--crit); }
+.k-info { color: var(--info); } .k-mut { color: var(--muted); } .k-flow { color: var(--flow); } .k-ink { color: var(--ink); }
+.mic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); pointer-events: none; }
+.mic.type { color: var(--ink); }
+.mic.dim { color: var(--muted); }
+.mic.st-ok { color: var(--ok); } .mic.st-warn { color: var(--warn); } .mic.st-delay { color: var(--delay); } .mic.st-crit { color: var(--crit); }
+.mic.r-act { color: var(--flow); } .mic.r-sb { color: var(--muted); } .mic.r-dead { color: var(--crit); }
+.badge-bg { fill: var(--bg); stroke: var(--line2); stroke-width: 1.2; }
+.s-crit > .type-ic { color: var(--crit); }
+.d-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.d-tile { width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; background: var(--panel2); border: 1.5px solid currentColor; }
+.d-tile .ic { color: var(--ink); }
+.metric span { display: flex; align-items: center; gap: 5px; }
+.legend .grp { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; padding-right: 12px; border-right: 1px solid var(--line); }
+.legend .grp:last-child { border-right: none; }
+.toolbar button { display: inline-flex; align-items: center; gap: 5px; }
+.kpi { grid-template-columns: auto auto; column-gap: 7px; align-items: center; }
+.kpi .ic { grid-row: span 2; color: var(--muted); width: 18px; height: 18px; }
+.titem .tic { color: var(--muted); }
+td.loc .ic { color: var(--muted); margin-right: 4px; }
+
+@media (max-width: 1240px) {
+  .app { grid-template-columns: minmax(0, 1fr) 320px; }
+  .tree { display: none; }
+}
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .mapwrap { height: 520px; }
+  .detail { height: auto; max-height: none; }
+  .kpis { margin-left: 0; }
+  .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .link, .s-crit > .stripe { animation: none; }
+  .lod1, .lod2, .lod3 { transition: none; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/><path d="M8 6.5h.01M8 17.5h.01" stroke-width="2.8"/><path d="M12 6.5h5M12 17.5h5"/></symbol>
+    <symbol id="i-factory" viewBox="0 0 24 24"><path d="M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17z"/><path d="M7 18h2M12 18h2M17 18h1"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M3 18h18"/><rect x="4.5" y="10" width="4" height="8" rx="0.5"/><rect x="10" y="6" width="4" height="12" rx="0.5"/><rect x="15.5" y="12" width="4" height="6" rx="0.5"/><circle cx="7" cy="21" r="0.6"/><circle cx="17" cy="21" r="0.6"/></symbol>
+    <symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M10 16.5h.01" stroke-width="2.8"/><path d="M15 13V9.5"/><path d="M11.5 7.2a5 5 0 0 1 7 0M9 4.8a8.5 8.5 0 0 1 12 0"/></symbol>
+    <symbol id="i-collector" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M6.5 12l3-3.2 2.5 2.2 4.5-4.5"/></symbol>
+    <symbol id="i-plc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16M15 4v16"/><path d="M5.3 8h1.6M11 8h2M17.1 8h1.6M5.3 11.5h1.6M11 11.5h2M17.1 11.5h1.6M5.3 16h1.6"/></symbol>
+    <symbol id="i-hmi" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><rect x="6" y="6" width="9" height="8" rx="1"/><path d="M18 7.2v.01M18 10v.01M18 12.8v.01" stroke-width="2.4"/><path d="M9 21h6M12 17v4"/></symbol>
+    <symbol id="i-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M6 18.5h6M9 14v4.5"/><rect x="17.5" y="4" width="4" height="16" rx="1"/><path d="M19.5 7.5h.01" stroke-width="2.4"/></symbol>
+    <symbol id="i-gw" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="i-broker" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M6.5 6.5l3.6 3.6M17.5 6.5l-3.6 3.6M6.5 17.5l3.6-3.6M17.5 17.5l-3.6-3.6"/></symbol>
+    <symbol id="i-receive" viewBox="0 0 24 24"><path d="M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.5M12 17.4v.01"/></symbol>
+    <symbol id="i-delay" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2.5h4"/></symbol>
+    <symbol id="i-crit" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2z"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/></symbol>
+    <symbol id="i-active" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.3" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-standby" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-peer" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-spool" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M4 14.5h16"/><path d="M7 7h.01M7 12h.01M7 17h.01" stroke-width="2.6"/></symbol>
+    <symbol id="i-wan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><path d="M7.5 7.5h.01" stroke-width="2.8"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M5 19v-3M10 19v-7M15 19V8M20 19V4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+
+<header class="bar">
+  <div class="brand"><b>설비 통신 관제</b><span>본사 수집 서버 · 공장 4곳 · Historian Collector 연동</span></div>
+  <span class="sim">시뮬레이션 데이터</span>
+  <div class="counts" id="counts" aria-label="상태별 대상 수"></div>
+  <div class="kpis" id="kpis"></div>
+  <span class="clock" id="clock"></span>
+</header>
+
+<div class="app">
+  <aside class="panel tree" aria-label="자산 트리">
+    <div class="panel-h"><b>자산</b><span>공장 › 라인 › 콜렉터·장비</span></div>
+    <input id="tree-search" type="search" placeholder="장비·라인 이름 찾기" aria-label="자산 검색">
+    <div class="tree-body" id="tree"></div>
+  </aside>
+
+  <section class="panel mapwrap" aria-label="통신 토폴로지 맵">
+    <div class="toolbar">
+      <button type="button" id="zoom-out" aria-label="축소"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button type="button" id="zoom-in" aria-label="확대"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button type="button" id="zoom-fit"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg>전체 보기</button>
+      <select id="jump" aria-label="공장으로 이동"></select>
+      <div class="lod" aria-label="현재 보기 수준"><span data-l="1">전체</span><span data-l="2">공장</span><span data-l="3">상세</span></div>
+      <span class="hint">휠·핀치로 확대하면 장비 지표가 보입니다 · 끌어서 이동</span>
+    </div>
+    <svg id="map" data-lod="1" role="img" aria-label="본사 서버와 공장, 콜렉터, 설비 장비의 통신 상태 맵"><g id="world"></g></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <aside class="panel detail" aria-label="선택 항목 상세" id="detail"></aside>
+</div>
+
+<section class="panel events" aria-label="이벤트 로그">
+  <div class="ev-tools" id="ev-tools">
+    <span class="panel-title">이벤트</span>
+  </div>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>심각도</th><th>발생 시각</th><th>위치</th><th>내용</th><th>상태</th></tr></thead>
+      <tbody id="ev-body"></tbody>
+    </table>
+  </div>
+</section>
+
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const RANK = { ok: 1, warn: 2, delay: 3, crit: 4 };
+  const LABEL = { ok: '정상', warn: '경고', delay: '지연', crit: '장애', info: '정보' };
+  const worst = list => list.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'ok');
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const fmtN = n => Math.round(n).toLocaleString('ko-KR');
+  const pad = n => String(n).padStart(2, '0');
+  const hms = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ic = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const TYPE_IC = n => !n ? 'info' : n.type === 'device' ? ({ PLC: 'plc', HMI: 'hmi', PC: 'pc', GW: 'gw' })[n.kind] : ({ server: 'server', factory: 'factory', site: 'line', collector: 'collector' })[n.type];
+  const ROLE_IC = r => r === 'Down' ? 'down' : r === 'Standby' ? 'standby' : 'active';
+  const ROLE_CLS = r => r === 'Down' ? 'r-dead' : r === 'Standby' ? 'r-sb' : 'r-act';
+  const stOf = n => (n.type === 'factory' || n.type === 'server') ? (n.agg || n.state) : n.state;
+
+  // ---------------- 모델 ----------------
+  const F_DEF = [
+    { id: 'PT1', name: '평택 1공장', x: 80, y: 80, sites: [
+      { id: 'PRS', name: '프레스 라인', red: true, dev: [
+        ['P01', '프레스 #1', 'PLC', 'MELSEC iQ-R', '10.11.1.11', 'MC 3E', 1240], ['P02', '프레스 #2', 'PLC', 'MELSEC iQ-R', '10.11.1.12', 'MC 3E', 1180],
+        ['P03', '유압 유닛', 'PLC', 'MELSEC Q', '10.11.1.13', 'MC 3E', 420], ['H01', '라인 HMI', 'HMI', 'GOT2000', '10.11.1.31', '연결 확인', 0]] },
+      { id: 'PNT', name: '도장 라인', red: false, dev: [
+        ['P01', '도장 부스', 'PLC', 'S7-1500', '10.11.2.11', 'S7', 860], ['P02', '건조로', 'PLC', 'S7-1200', '10.11.2.12', 'S7', 310],
+        ['H01', '도장 HMI', 'HMI', 'WinCC 패널', '10.11.2.31', '연결 확인', 0]] },
+      { id: 'ASM', name: '조립 라인', red: false, dev: [
+        ['P01', '조립 셀 1', 'PLC', 'XGT XGI', '10.11.3.11', 'XGT', 640], ['P02', '조립 셀 2', 'PLC', 'XGT XGI', '10.11.3.12', 'XGT', 590],
+        ['G01', '토크 공구', 'GW', 'Modbus 게이트웨이', '10.11.3.21', 'Modbus TCP', 96], ['C01', '검사 PC', 'PC', 'Windows 10', '10.11.3.41', '연결 확인', 0]] } ] },
+    { id: 'PT2', name: '평택 2공장', x: 1760, y: 80, sites: [
+      { id: 'INJ', name: '사출 라인', red: true, dev: [
+        ['P01', '사출기 #1', 'PLC', 'MELSEC Q', '10.12.1.11', 'MC 3E', 720], ['P02', '사출기 #2', 'PLC', 'MELSEC Q', '10.12.1.12', 'MC 3E', 720],
+        ['P03', '금형 온조기', 'GW', 'Modbus 장비', '10.12.1.13', 'Modbus TCP', 64], ['P04', '취출 로봇', 'PLC', 'MELSEC iQ-F', '10.12.1.14', 'MC 3E', 210],
+        ['H01', '사출 HMI', 'HMI', 'GOT2000', '10.12.1.31', '연결 확인', 0]] },
+      { id: 'PKG', name: '포장 라인', red: false, dev: [
+        ['P01', '포장기', 'PLC', 'S7-1200', '10.12.2.11', 'S7', 380], ['P02', '팔레타이저', 'PLC', 'S7-1500', '10.12.2.12', 'S7', 290],
+        ['C01', '라벨 PC', 'PC', 'Windows 11', '10.12.2.41', '연결 확인', 0]] } ] },
+    { id: 'GM', name: '구미 공장', x: 80, y: 1060, sites: [
+      { id: 'SMT', name: 'SMT 라인', red: true, fast: true, dev: [
+        ['P01', '마운터 #1', 'PLC', 'S7-1500', '10.21.1.11', 'S7', 1520], ['P02', '마운터 #2', 'PLC', 'S7-1500', '10.21.1.12', 'S7', 1490],
+        ['P03', '리플로우', 'PLC', 'S7-1500', '10.21.1.13', 'S7', 380], ['G01', 'AOI 검사기', 'GW', 'OPC UA 서버', '10.21.1.21', 'OPC UA', 260],
+        ['H01', 'SMT HMI', 'HMI', 'WinCC 패널', '10.21.1.31', '연결 확인', 0]] },
+      { id: 'INS', name: '검사 라인', red: false, dev: [
+        ['P01', '검사기 #1', 'PLC', 'XGT XGK', '10.21.2.11', 'XGT', 410], ['P02', '검사기 #2', 'PLC', 'XGT XGK', '10.21.2.12', 'XGT', 410],
+        ['C01', '판정 PC', 'PC', 'Windows 10', '10.21.2.41', '연결 확인', 0]] },
+      { id: 'UTL', name: '유틸리티', red: false, dev: [
+        ['P01', '공조기', 'GW', 'Modbus 장비', '10.21.3.11', 'Modbus TCP', 120], ['P02', '수변전', 'PLC', 'MELSEC Q', '10.21.3.12', 'MC 3E', 340],
+        ['P03', '공압기', 'GW', 'Modbus 장비', '10.21.3.13', 'Modbus TCP', 48]] } ] },
+    { id: 'US', name: '울산 공장', x: 1760, y: 1060, sites: [
+      { id: 'HT', name: '열처리 라인', red: true, dev: [
+        ['P01', '침탄로 #1', 'PLC', 'MELSEC iQ-R', '10.31.1.11', 'MC 3E', 980], ['P02', '침탄로 #2', 'PLC', 'MELSEC iQ-R', '10.31.1.12', 'MC 3E', 960],
+        ['P03', '세정기', 'PLC', 'XGT XGI', '10.31.1.13', 'XGT', 220], ['H01', '열처리 HMI', 'HMI', 'GOT2000', '10.31.1.31', '연결 확인', 0]] },
+      { id: 'MCH', name: '가공 라인', red: false, dev: [
+        ['P01', 'CNC #1', 'GW', 'OPC UA 서버', '10.31.2.11', 'OPC UA', 140], ['P02', 'CNC #2', 'GW', 'OPC UA 서버', '10.31.2.12', 'OPC UA', 140],
+        ['P03', '이송 컨베이어', 'PLC', 'S7-1200', '10.31.2.13', 'S7', 180], ['C01', '공정 PC', 'PC', 'Windows 10', '10.31.2.41', '연결 확인', 0]] } ] },
+  ];
+  const RTT_BASE = { 'MC 3E': 11, S7: 14, XGT: 13, 'Modbus TCP': 22, 'OPC UA': 30, '연결 확인': 2 };
+  const PER_REQ = { 'MC 3E': 480, S7: 220, XGT: 300, 'Modbus TCP': 120, 'OPC UA': 400 };
+
+  const nodes = new Map();
+  const add = n => { nodes.set(n.id, n); n.hist = []; n.state = 'ok'; n.reason = ''; return n; };
+  const W = { w: 2600, h: 1700 };
+  const server = add({ id: 'SRV', type: 'server', name: '본사 수집 서버', box: { x: 1080, y: 690, w: 440, h: 320 },
+    m: { rate: 0, lag: 120, conns: 0, storage: 61.4, cpu: 32 } });
+  const factories = [];
+  F_DEF.forEach(fd => {
+    const f = add({ id: fd.id, type: 'factory', name: fd.name, box: { x: fd.x, y: fd.y, w: 760, h: 560 }, sites: [],
+      gw: { x: fd.x + 380, y: fd.y + 96 }, m: { lat: rnd(18, 35), loss: 0, up: true, thr: 0 }, f: { lat: 0, loss: 0, down: false } });
+    factories.push(f);
+    const n = fd.sites.length, start = fd.x + 20 + (720 - n * 240) / 2;
+    fd.sites.forEach((sd, j) => {
+      const x0 = start + j * 240;
+      const s = add({ id: `${fd.id}/${sd.id}`, type: 'site', name: sd.name, factory: f, red: sd.red, fast: !!sd.fast,
+        box: { x: x0, y: fd.y + 128, w: 230, h: 418 }, collectors: [], devices: [] });
+      f.sites.push(s);
+      const cols = sd.red ? [['A01', 'Active', x0 + 10], ['B01', 'Standby', x0 + 120]] : [['A01', 'Standalone', x0 + 55]];
+      cols.forEach(([cid, role, cx]) => {
+        const c = add({ id: `${s.id}/${cid}`, type: 'collector', name: cid, site: s, factory: f,
+          box: { x: cx, y: fd.y + 160, w: sd.red ? 100 : 120, h: 66 },
+          m: { role, cpu: rnd(14, 32), mem: rnd(32, 48), disk: rnd(28, 46), sp: 0, sn: rnd(0, 20) | 0, oldest: 0, lag: 0, mqtt: true, rec: role === 'Standby' ? 0 : (Math.random() * 3) | 0,
+               cert: 180 + ((Math.random() * 150) | 0), ver: 'v37', rate: 0, hb: 0.4 },
+          f: { dead: false } });
+        s.collectors.push(c);
+      });
+      sd.dev.forEach((dd, i) => {
+        const [did, name, kind, model, ip, proto, tags] = dd;
+        const base = RTT_BASE[proto] * rnd(0.85, 1.2);
+        const d = add({ id: `${s.id}/${did}`, type: 'device', name, kind, model, ip, proto, site: s, factory: f,
+          box: { x: x0 + 6 + (i % 2) * 113, y: fd.y + 252 + Math.floor(i / 2) * 92, w: 105, h: 80 },
+          m: { base, rtt: base, tags, cycle: kind === 'HMI' || kind === 'PC' ? 5000 : sd.fast ? 200 : 1000, poll: 0, bad: 0, last: 0.3, err: 0, loss: 0 },
+          f: { rttMul: 1, down: false, loss: 0, bad: 0 } });
+        s.devices.push(d);
+      });
+    });
+  });
+  const devices = [...nodes.values()].filter(n => n.type === 'device');
+  const collectors = [...nodes.values()].filter(n => n.type === 'collector');
+  const sites = [...nodes.values()].filter(n => n.type === 'site');
+  // 시작 시 경고 몇 개(현장 상태처럼)
+  nodes.get('GM/INS/A01').m.cert = 22;
+  nodes.get('PT1/ASM/P01').f.bad = 3;
+
+  // ---------------- 이벤트 ----------------
+  let events = [], evSeq = 0;
+  const openBy = new Map();
+  const pathOf = n => n.type === 'server' ? '본사' : n.type === 'factory' ? n.name
+    : n.type === 'site' ? `${n.factory.name} › ${n.name}` : `${n.factory.name} › ${n.site.name} › ${n.type === 'collector' ? '콜렉터 ' + n.name : n.name}`;
+  function logEvent(sev, node, msg, at = new Date(), open = false) {
+    const e = { id: ++evSeq, sev, node: node.id, path: pathOf(node), msg, at, open, closedAt: null };
+    events.unshift(e);
+    if (events.length > 250) events.pop();
+    return e;
+  }
+  const ago = min => new Date(Date.now() - min * 60000);
+  [[118, 'info', 'PT1/PRS/A01', '계획 이양 완료: A01 → Active (설정 v37 배포, 공백 0)'],
+   [96, 'warn', 'PT2/PKG/P01', '응답 지연 61 ms (평소 14 ms)', 3.5],
+   [71, 'delay', 'GM', 'WAN 지연 310 ms · 손실 2.4%', 6],
+   [44, 'info', 'US/MCH/A01', 'MQTT 재연결 성공, 지연 전송 412건 완료'],
+   [22, 'warn', 'PT1/PRS/B01', 'Standby CPU 88% (60초 지속)', 2],
+   [9, 'info', 'PT1/ASM/A01', '설정 v38 시험 적용 성공 (기동·헬스체크 0.9초, 전환 안 함)']]
+    .forEach(([m, sev, id, msg, dur]) => {
+      const e = logEvent(sev, nodes.get(id), msg, ago(m));
+      if (dur) e.closedAt = ago(m - dur);
+    });
+  events.sort((a, b) => b.at - a.at);
+
+  // ---------------- 상태 판정 ----------------
+  function evalDevice(d) {
+    const m = d.m;
+    if (m.down) return ['crit', d.kind === 'HMI' || d.kind === 'PC' ? '연결 확인 실패 (ping·포트 응답 없음)' : `응답 없음 (타임아웃 3회) · 태그 ${fmtN(m.tags)}개 Bad 기록`];
+    if (m.tags && m.poll > m.cycle) return ['delay', `폴링 ${fmtN(m.poll)} ms가 주기 ${fmtN(m.cycle)} ms를 넘음 · 수집 간격 늘어남`];
+    if (m.loss > 0) return ['warn', `연결 확인 패킷 손실 ${m.loss.toFixed(0)}%`];
+    if (m.bad > 0) return ['warn', `Bad 태그 ${m.bad}개 (주소·권한 확인 필요)`];
+    if (m.rtt > m.base * 3) return ['warn', `응답 지연 ${m.rtt.toFixed(0)} ms (평소 ${m.base.toFixed(0)} ms)`];
+    return ['ok', d.kind === 'HMI' || d.kind === 'PC' ? '연결 확인 정상' : '폴링 정상'];
+  }
+  function evalCollector(c) {
+    const m = c.m;
+    if (c.f.dead) return ['crit', '콜렉터 PC 응답 없음 (heartbeat 끊김) · 브로커가 NDEATH 발행'];
+    const backlog = m.sp + m.sn;
+    if (m.role !== 'Standby' && !m.mqtt) return ['delay', `브로커 연결 끊김 · 스풀에 기록 중 (미전송 ${fmtN(backlog)}건)`];
+    if (m.role !== 'Standby' && (m.oldest > 10 || backlog > 2000)) return ['delay', `미전송 ${fmtN(backlog)}건, 가장 오래된 값 ${fmtN(m.oldest)}초 전`];
+    if (m.cert < 30) return ['warn', `브로커 TLS 인증서 만료 ${m.cert}일 전`];
+    if (m.cpu > 85) return ['warn', `CPU ${m.cpu.toFixed(0)}%`];
+    return ['ok', m.role === 'Standby' ? '대기 중 · 폴링·링버퍼 정상' : '수집·발행 정상'];
+  }
+  function evalFactory(f) {
+    const m = f.m;
+    if (!m.up) return ['crit', 'WAN 단절 · 본사 브로커와 연결 끊김 (콜렉터는 스풀에 계속 기록)'];
+    if (m.lat > 250 || m.loss > 2) return ['delay', `WAN 지연 ${m.lat.toFixed(0)} ms · 손실 ${m.loss.toFixed(1)}%`];
+    return ['ok', `WAN ${m.lat.toFixed(0)} ms`];
+  }
+  const linkState = f => evalFactory(f)[0];
+
+  function transition(n, st, reason) {
+    const prev = n.state;
+    n.state = st; n.reason = reason;
+    if (prev === st || n.type === 'site') return;
+    const open = openBy.get(n.id);
+    if (st === 'ok') {
+      if (open) { open.open = false; open.closedAt = new Date(); openBy.delete(n.id);
+        logEvent('info', n, `복구: ${open.msg.split(' · ')[0]} 해제 (지속 ${Math.max(1, Math.round((open.closedAt - open.at) / 1000))}초)`); }
+      return;
+    }
+    if (open) { open.open = false; open.closedAt = new Date(); }
+    const e = logEvent(st, n, reason, new Date(), true);
+    openBy.set(n.id, e);
+  }
+
+  // ---------------- 시나리오(반복) ----------------
+  const D = id => nodes.get(id);
+  const CYCLE = 190;
+  const SCN = [
+    [6, () => { D('GM/SMT/P02').f.rttMul = 7.5; }],
+    [24, () => { D('GM/SMT/P02').f.down = true; }],
+    [30, () => { D('US').f.lat = 420; D('US').f.loss = 3.2; }],
+    [54, () => { const d = D('GM/SMT/P02'); d.f.down = false; d.f.rttMul = 1; }],
+    [64, () => { D('US').f.down = true; }],
+    [88, () => { const u = D('US'); u.f.down = false; u.f.lat = 0; u.f.loss = 0; }],
+    [100, () => { D('PT2/INJ/A01').f.dead = true; }],
+    [112, () => { D('PT1/PNT/H01').f.loss = 18; }],
+    [132, () => { D('PT2/INJ/A01').f.dead = false; }],
+    [142, () => { D('PT1/PNT/H01').f.loss = 0; }],
+    [150, () => { const c = D('PT1/ASM/A01'); c.m.ver = 'v38'; logEvent('info', c, '설정 v38 배포 완료 · 태그 12개 추가 (일반 사이트 단절 0.4초, Bad로 기록)'); }],
+    [160, () => { D('GM/UTL/P02').f.rttMul = 4; }],
+    [178, () => { D('GM/UTL/P02').f.rttMul = 1; }],
+    [186, () => { // 원복: 평택2 사출 라인 A01을 다시 Active로(계획 이양)
+      const a = D('PT2/INJ/A01'), b = D('PT2/INJ/B01');
+      if (a.m.role === 'Standby' && !a.f.dead) { a.m.role = 'Active'; b.m.role = 'Standby'; b.m.sp = 0; b.m.sn = 0;
+        logEvent('info', a, '계획 이양: A01 → Active, B01 → Standby (점검 후 원복, 공백 0)'); }
+      D('PT1/ASM/A01').m.ver = 'v37';
+    }],
+  ];
+  let simT = 0, fired = new Set();
+
+  // ---------------- 시뮬레이션 1초 ----------------
+  function tick() {
+    simT += 1;
+    const t = simT % CYCLE;
+    if (t === 0) fired = new Set();
+    SCN.forEach(([at, fn], k) => { if (t >= at && !fired.has(k)) { fired.add(k); fn(); } });
+
+    factories.forEach(f => {
+      f.m.up = !f.f.down;
+      f.m.lat = f.f.lat ? f.f.lat * rnd(0.9, 1.1) : Math.max(8, f.m.lat + rnd(-3, 3));
+      if (!f.f.lat) f.m.lat = Math.min(f.m.lat, 45);
+      f.m.loss = f.f.loss ? f.f.loss * rnd(0.8, 1.2) : 0;
+    });
+
+    devices.forEach(d => {
+      const m = d.m, f = d.f;
+      m.down = f.down;
+      m.loss = f.loss ? f.loss * rnd(0.7, 1.3) : 0;
+      m.rtt = m.down ? 0 : m.base * rnd(0.85, 1.25) * f.rttMul;
+      m.poll = m.tags ? m.rtt * Math.max(1, Math.ceil(m.tags / (PER_REQ[d.proto] || 300))) * 1.1 : 0;
+      m.bad = m.down ? m.tags : f.bad;
+      m.last = m.down ? m.last + 1 : rnd(0.1, 0.9);
+      m.err = m.down ? 100 : m.loss ? m.loss : f.rttMul > 3 ? rnd(1, 4) : 0;
+      d.hist.push(m.down ? null : m.rtt); if (d.hist.length > 60) d.hist.shift();
+    });
+
+    // 중요 사이트 장애 전환
+    sites.filter(s => s.red).forEach(s => {
+      const [a, b] = s.collectors;
+      [a, b].forEach(c => {
+        if (c.f.dead && c.m.role !== 'Down') { c.wasRole = c.m.role; c.m.role = 'Down'; c.m.mqtt = false; c.deadAt = simT; }
+      });
+      const act = s.collectors.find(c => c.m.role === 'Active');
+      if (!act) {
+        const sb = s.collectors.find(c => c.m.role === 'Standby' && !c.f.dead);
+        const dead = s.collectors.find(c => c.m.role === 'Down');
+        if (sb && dead && simT - dead.deadAt >= 2) {
+          sb.m.role = 'Active';
+          logEvent('info', sb, `역할 전환: ${sb.name} Standby → Active (${dead.name} PeerLink 단절 + NDEATH 확인 후 승격, 링버퍼 60초 백필)`);
+        }
+      }
+      s.collectors.forEach(c => {
+        if (!c.f.dead && c.m.role === 'Down') { c.m.role = 'Standby'; c.m.mqtt = true; logEvent('info', c, `${c.name} 재기동 완료 · Standby로 대기 (현재 Active 유지)`); }
+      });
+    });
+
+    collectors.forEach(c => {
+      const m = c.m, f = c.factory;
+      if (m.role === 'Down') { m.rate = 0; m.hb += 1; c.hist.push(null); if (c.hist.length > 60) c.hist.shift(); return; }
+      m.hb = rnd(0.2, 0.9);
+      m.cpu = Math.min(95, Math.max(6, m.cpu + rnd(-2.5, 2.5)));
+      m.mem = Math.min(80, Math.max(25, m.mem + rnd(-0.6, 0.6)));
+      const publishing = m.role !== 'Standby';
+      if (!publishing) { m.sp = 0; m.sn = 0; m.oldest = 0; m.lag = 0; m.rate = 0; m.mqtt = true; }
+      else if (!f.m.up) {
+        if (m.mqtt) { m.mqtt = false; }
+        m.sp += 20 + (Math.random() * 25 | 0); m.sn += 380 + (Math.random() * 300 | 0); m.oldest += 1; m.rate = 0;
+        m.lag = m.oldest * 1000;
+      } else {
+        if (!m.mqtt) { m.mqtt = true; m.rec += 1; logEvent('info', c, `MQTT 재연결 성공 · NBIRTH 후 미전송 ${fmtN(m.sp + m.sn)}건 지연 전송 시작`); }
+        const backlog = m.sp + m.sn;
+        let send = Math.min(backlog, 2600);
+        const fromP = Math.min(m.sp, send); m.sp -= fromP; send -= fromP; m.sn -= Math.min(m.sn, send);
+        if (m.sn < 8 && Math.random() < 0.6) m.sn += (Math.random() * 6) | 0;
+        m.oldest = m.sp + m.sn > 200 ? Math.max(0, m.oldest - 7) : 0;
+        const base = c.site.devices.reduce((s, d) => s + (d.m.tags ? d.m.tags / 40 : 0), 0);
+        m.rate = base * rnd(0.85, 1.15) + Math.min(backlog, 2600) / 6;
+        m.lag = f.m.lat + rnd(8, 25) + m.oldest * 1000;
+      }
+      c.hist.push(publishing ? m.lag / 1000 : 0); if (c.hist.length > 60) c.hist.shift();
+    });
+
+    factories.forEach(f => {
+      f.m.thr = f.sites.reduce((s, si) => s + si.collectors.reduce((a, c) => a + c.m.rate, 0), 0);
+      f.hist.push(f.m.up ? f.m.lat : null); if (f.hist.length > 60) f.hist.shift();
+    });
+    server.m.rate = factories.reduce((s, f) => s + f.m.thr, 0);
+    server.m.conns = collectors.filter(c => c.m.role !== 'Down' && (c.m.role === 'Standby' || c.factory.m.up)).length * 2;
+    server.m.lag = 90 + rnd(0, 40) + (server.m.rate > 900 ? (server.m.rate - 900) * 0.6 : 0);
+    server.m.cpu = Math.min(90, 22 + server.m.rate / 40 + rnd(-2, 2));
+    server.m.storage += 0.0004;
+    server.hist.push(server.m.rate); if (server.hist.length > 60) server.hist.shift();
+
+    // 상태 판정과 이벤트
+    devices.forEach(d => { const [s, r] = evalDevice(d); transition(d, s, r); });
+    collectors.forEach(c => { const [s, r] = evalCollector(c); transition(c, s, r); });
+    factories.forEach(f => { const [s, r] = evalFactory(f); transition(f, s, r); });
+    sites.forEach(s => { s.state = worst([...s.collectors.map(c => c.state), ...s.devices.map(d => d.state)]); });
+    factories.forEach(f => { f.agg = worst([f.state, ...f.sites.map(s => s.state)]); });
+    const sst = server.m.lag > 2000 ? ['delay', `수신 지연 ${fmtN(server.m.lag)} ms`] : ['ok', '수신·저장 정상'];
+    transition(server, sst[0], sst[1]);
+    server.agg = worst([server.state, ...factories.map(f => f.agg)]);
+
+    render();
+  }
+
+  // ---------------- SVG 구성 ----------------
+  const world = $('#world'), svg = $('#map');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const mu = (name, x, y, s, cls, extra = '') => `<use href="#i-${name}" x="${x}" y="${y}" width="${s}" height="${s}" class="mic ${cls}" ${extra}/>`;
+  const badge = (id, cx, cy, r) => `<circle class="badge-bg" cx="${cx}" cy="${cy}" r="${r}"/>${mu('ok', cx - r * 0.74, cy - r * 0.74, r * 1.48, 'st-ok', `data-badge="${id}"`)}`;
+  function build() {
+    let h = '';
+    // 공장 → 서버 WAN 링크
+    factories.forEach(f => {
+      const sx = server.box.x + server.box.w / 2 + (f.gw.x < 1300 ? -150 : 150), sy = server.box.y + server.box.h / 2 + (f.gw.y < 850 ? -90 : 90);
+      const gy = f.gw.y - 18;
+      h += `<path class="link wan" data-link="${f.id}" d="M${f.gw.x},${gy} C${f.gw.x},${(gy + sy) / 2} ${sx},${(gy + sy) / 2} ${sx},${sy}"/>`;
+      const mx = (f.gw.x + sx) / 2, my = (gy + sy) / 2;
+      h += `<text class="lbl-wan" data-wanlbl="${f.id}" x="${mx}" y="${my}" font-size="30" text-anchor="middle"></text>`;
+    });
+    // 서버
+    const b = server.box, bcx = b.x + b.w / 2;
+    h += `<g class="node" data-id="SRV"><rect class="region" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="18"/>
+      ${mu('server', bcx - 42, b.y + 26, 84, 'type lod1')}
+      <text class="t-big lod1" x="${bcx}" y="${b.y + 152}" font-size="40" text-anchor="middle">본사 수집 서버</text>
+      <text class="t-m lod1" data-srv-big x="${bcx}" y="${b.y + 200}" font-size="28" text-anchor="middle"></text>
+      ${mu('server', b.x + 20, b.y + 16, 28, 'type lod2')}
+      <text class="t-name lod2" x="${b.x + 58}" y="${b.y + 36}" font-size="20">본사 수집 서버</text>
+      <text class="t-m lod2" x="${b.x + 58}" y="${b.y + 58}" font-size="13">srv-hist-01 · 10.0.10.21</text>`;
+    [['broker', 'MQTT 브로커', 'EMQX 클러스터'], ['receive', '수신 서비스', 'Sparkplug 수신'], ['db', '시계열 DB', 'InfluxDB 3']].forEach(([icn, n, s], i) => {
+      const x = b.x + 22 + i * 136, y = b.y + 90;
+      h += `<g class="lod2"><rect class="box" x="${x}" y="${y}" width="124" height="86" rx="8"/>${mu(icn, x + 9, y + 9, 20, 'type')}
+        <text class="t-name" x="${x + 35}" y="${y + 24}" font-size="13">${n}</text>
+        <text class="t-sub" x="${x + 10}" y="${y + 48}" font-size="11">${s}</text><text class="t-v lod3" data-srvsub="${i}" x="${x + 10}" y="${y + 70}" font-size="11.5"></text></g>`;
+    });
+    h += `<text class="t-m lod2" data-srv-line x="${b.x + 22}" y="${b.y + 214}" font-size="13"></text>
+      <text class="t-m lod3" data-srv-line2 x="${b.x + 22}" y="${b.y + 238}" font-size="12"></text>
+      <text class="t-m lod3" data-srv-line3 x="${b.x + 22}" y="${b.y + 262}" font-size="12"></text>
+      ${badge('SRV', b.x + b.w - 30, b.y + 30, 20)}</g>`;
+
+    factories.forEach(f => {
+      const fb = f.box, fcx = fb.x + fb.w / 2;
+      h += `<g class="node fac" data-id="${f.id}"><rect class="region" x="${fb.x}" y="${fb.y}" width="${fb.w}" height="${fb.h}" rx="18"/>
+        ${mu('factory', fcx - 56, fb.y + 78, 112, 'type lod1')}
+        <text class="t-big lod1" x="${fcx}" y="${fb.y + 262}" font-size="60" text-anchor="middle">${esc(f.name)}</text>
+        <text class="lod1" data-fac-issue="${f.id}" x="${fcx}" y="${fb.y + 332}" font-size="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-weight="600"></text>
+        <text class="t-m lod1" data-fac-count="${f.id}" x="${fcx}" y="${fb.y + 388}" font-size="27" text-anchor="middle"></text>
+        ${mu('factory', fb.x + 18, fb.y + 14, 30, 'type lod2')}
+        <text class="t-name lod2" x="${fb.x + 58}" y="${fb.y + 36}" font-size="22">${esc(f.name)}</text>
+        <text class="t-m lod2" data-fac-head="${f.id}" x="${fb.x + 58}" y="${fb.y + 60}" font-size="13"></text>
+        ${badge(f.id, fb.x + fb.w - 44, fb.y + 44, 28)}</g>`;
+      // 공장 게이트웨이
+      h += `<g class="lod2"><rect class="box" x="${f.gw.x - 78}" y="${f.gw.y - 18}" width="156" height="36" rx="18"/>${mu('router', f.gw.x - 68, f.gw.y - 11, 22, 'type')}
+        <text class="t-sub" x="${f.gw.x + 12}" y="${f.gw.y + 5}" font-size="12" text-anchor="middle">공장 WAN 라우터</text></g>`;
+      f.sites.forEach(s => {
+        const sb = s.box;
+        h += `<g class="lod2">${mu('line', sb.x + 2, sb.y + 4, 17, 'dim')}<text class="t-sub" x="${sb.x + 24}" y="${sb.y + 18}" font-size="13">${esc(s.name)}${s.red ? ' · 이중화' : ''}${s.fast ? ' · 200 ms' : ''}</text></g>`;
+        // 링크: 콜렉터 → 게이트웨이, 장비 → 콜렉터
+        s.collectors.forEach(c => {
+          const cb = c.box;
+          h += `<path class="link lod2" data-clink="${c.id}" d="M${cb.x + cb.w / 2},${cb.y} L${f.gw.x},${f.gw.y + 18}"/>`;
+        });
+        if (s.red) {
+          const [a, bb] = s.collectors;
+          h += `<path class="link peer lod2" data-peer="${s.id}" d="M${a.box.x + a.box.w},${a.box.y + 33} L${bb.box.x},${bb.box.y + 33}"/>`;
+          h += `<g class="lod2">${mu('peer', (a.box.x + a.box.w + bb.box.x) / 2 - 7, a.box.y + 40, 14, 'dim')}</g>`;
+        }
+        s.devices.forEach(d => {
+          s.collectors.forEach(c => {
+            h += `<path class="link lod2" data-dlink="${d.id}|${c.id}" d="M${d.box.x + d.box.w / 2},${d.box.y} L${c.box.x + c.box.w / 2},${c.box.y + c.box.h}"/>`;
+          });
+        });
+        s.collectors.forEach(c => {
+          const cb = c.box;
+          h += `<g class="node lod2" data-id="${c.id}"><rect class="box" x="${cb.x}" y="${cb.y}" width="${cb.w}" height="${cb.h}" rx="7"/>
+            <rect class="stripe" x="${cb.x}" y="${cb.y}" width="5" height="${cb.h}" rx="2"/>
+            ${mu('collector', cb.x + 10, cb.y + 8, 20, 'type type-ic')}
+            <text class="t-name" x="${cb.x + 35}" y="${cb.y + 23}" font-size="14">${c.name}</text>
+            ${mu('active', cb.x + 11, cb.y + 33, 13, 'r-act', `data-roleic="${c.id}"`)}
+            <text data-role="${c.id}" x="${cb.x + 28}" y="${cb.y + 43}" font-size="10.5" font-family="IBM Plex Mono, monospace"></text>
+            <text class="t-m lod3" data-cm1="${c.id}" x="${cb.x + 11}" y="${cb.y + 58}" font-size="9.5"></text>
+            ${badge(c.id, cb.x + cb.w - 2, cb.y + 2, 10)}</g>`;
+        });
+        s.devices.forEach(d => {
+          const db = d.box;
+          h += `<g class="node lod2" data-id="${d.id}"><rect class="box" x="${db.x}" y="${db.y}" width="${db.w}" height="${db.h}" rx="7"/>
+            <rect class="stripe" x="${db.x}" y="${db.y}" width="5" height="${db.h}" rx="2"/>
+            ${mu(TYPE_IC(d), db.x + 9, db.y + 7, 20, 'type type-ic')}
+            <text class="t-name" x="${db.x + 33}" y="${db.y + 21}" font-size="11">${esc(d.name)}</text>
+            <text class="t-sub" x="${db.x + 10}" y="${db.y + 38}" font-size="9.5">${esc(d.model)}</text>
+            <text class="t-state lod3" data-ds="${d.id}" x="${db.x + 10}" y="${db.y + 52}" font-size="9.5"></text>
+            <text class="t-m lod3" data-dm1="${d.id}" x="${db.x + 10}" y="${db.y + 64}" font-size="9"></text>
+            <text class="t-m lod3" data-dm2="${d.id}" x="${db.x + 10}" y="${db.y + 75}" font-size="9"></text>
+            ${badge(d.id, db.x + db.w - 2, db.y + 2, 10)}</g>`;
+        });
+      });
+    });
+    world.innerHTML = h;
+  }
+  build();
+  const q = sel => world.querySelector(sel);
+  const nodeEls = new Map([...world.querySelectorAll('.node[data-id]')].map(e => [e.dataset.id, e]));
+  const setBadge = (id, st) => { const u = q(`[data-badge="${id}"]`); if (!u) return; u.setAttribute('href', '#i-' + st); u.setAttribute('class', 'mic st-' + st); };
+  const setState = (el, st) => { if (!el) return; el.classList.remove('s-ok', 's-warn', 's-delay', 's-crit'); el.classList.add('s-' + st); };
+
+  // ---------------- 화면 갱신 ----------------
+  let selId = 'SRV';
+  const roleText = r => r === 'Active' ? 'Active · 발행' : r === 'Standby' ? 'Standby · 대기' : r === 'Standalone' ? '단독 · 발행' : '중단';
+  function render() {
+    // 맵
+    devices.forEach(d => {
+      setState(nodeEls.get(d.id), d.state);
+      setBadge(d.id, d.state);
+      const m = d.m;
+      q(`[data-ds="${d.id}"]`).textContent = LABEL[d.state] + (m.down ? ` · ${m.last.toFixed(0)}초 무응답` : '');
+      q(`[data-dm1="${d.id}"]`).textContent = m.down ? '응답 없음' : m.tags ? `RTT ${m.rtt.toFixed(0)} ms · 폴링 ${fmtN(m.poll)}/${fmtN(m.cycle)}` : `ping ${m.rtt.toFixed(1)} ms · 손실 ${m.loss.toFixed(0)}%`;
+      q(`[data-dm2="${d.id}"]`).textContent = m.tags ? `태그 ${fmtN(m.tags)} · Bad ${fmtN(m.bad)}` : '연결 확인 5초 주기';
+      d.site.collectors.forEach(c => {
+        const l = q(`[data-dlink="${d.id}|${c.id}"]`);
+        l.classList.remove('s-ok', 's-warn', 's-delay', 's-crit', 'passive');
+        if (c.m.role === 'Down') l.classList.add('s-crit');
+        else if (c.m.role === 'Standby') l.classList.add('passive');
+        else l.classList.add('s-' + (d.state === 'ok' ? 'ok' : d.state));
+      });
+    });
+    collectors.forEach(c => {
+      setState(nodeEls.get(c.id), c.state);
+      setBadge(c.id, c.state);
+      const ri = q(`[data-roleic="${c.id}"]`); ri.setAttribute('href', '#i-' + ROLE_IC(c.m.role)); ri.setAttribute('class', 'mic ' + ROLE_CLS(c.m.role));
+      const r = q(`[data-role="${c.id}"]`);
+      r.textContent = roleText(c.m.role);
+      r.setAttribute('class', c.m.role === 'Down' ? 'role-dead' : c.m.role === 'Standby' ? 'role-sb' : 'role-act');
+      q(`[data-cm1="${c.id}"]`).textContent = c.m.role === 'Down' ? `heartbeat ${c.m.hb.toFixed(0)}초 없음` :
+        c.m.role === 'Standby' ? `CPU ${c.m.cpu.toFixed(0)}% · 링버퍼 60초` : `CPU ${c.m.cpu.toFixed(0)}% · 대기 ${fmtN(c.m.sp + c.m.sn)}`;
+      const cl = q(`[data-clink="${c.id}"]`);
+      cl.classList.remove('s-ok', 's-warn', 's-delay', 's-crit', 'passive');
+      cl.classList.add(c.m.role === 'Down' ? 's-crit' : c.m.role === 'Standby' ? 'passive' : !c.factory.m.up ? 's-crit' : 's-' + (c.state === 'warn' ? 'ok' : c.state));
+    });
+    sites.filter(s => s.red).forEach(s => {
+      const p = q(`[data-peer="${s.id}"]`);
+      p.classList.toggle('s-crit', s.collectors.some(c => c.m.role === 'Down'));
+    });
+    factories.forEach(f => {
+      setState(nodeEls.get(f.id), f.agg);
+      setBadge(f.id, f.agg);
+      const l = q(`[data-link="${f.id}"]`);
+      l.classList.remove('s-ok', 's-warn', 's-delay', 's-crit'); l.classList.add('s-' + linkState(f));
+      q(`[data-wanlbl="${f.id}"]`).textContent = f.m.up ? `${f.m.lat.toFixed(0)} ms${f.m.loss ? ' · ' + f.m.loss.toFixed(1) + '%' : ''}` : '단절';
+      const all = [...f.sites.flatMap(s => [...s.collectors, ...s.devices]), f];
+      const n = st => all.filter(x => x.state === st).length;
+      const parts = [['crit', '장애'], ['delay', '지연'], ['warn', '경고']].filter(([k]) => n(k)).map(([k, w]) => `${w} ${n(k)}`);
+      const issue = q(`[data-fac-issue="${f.id}"]`);
+      issue.textContent = parts.length ? parts.join(' · ') : '정상';
+      issue.setAttribute('class', 'lod1 t-issue-' + f.agg);
+      const devCount = f.sites.reduce((s, si) => s + si.devices.length, 0), colCount = f.sites.reduce((s, si) => s + si.collectors.length, 0);
+      q(`[data-fac-count="${f.id}"]`).textContent = `콜렉터 ${colCount} · 장비 ${devCount} · ${fmtN(f.m.thr)} msg/s`;
+      q(`[data-fac-head="${f.id}"]`).textContent = `${LABEL[f.agg]} · WAN ${f.m.up ? f.m.lat.toFixed(0) + ' ms' : '단절'} · 콜렉터 ${colCount} · 장비 ${devCount} · ${fmtN(f.m.thr)} msg/s`;
+    });
+    setState(nodeEls.get('SRV'), server.agg);
+    setBadge('SRV', server.agg);
+    q('[data-srv-big]').textContent = `수신 ${fmtN(server.m.rate)} msg/s`;
+    q('[data-srv-line]').textContent = `수신 ${fmtN(server.m.rate)} msg/s · 수신 지연 ${fmtN(server.m.lag)} ms · 연결 ${server.m.conns}`;
+    q('[data-srv-line2]').textContent = `저장소 사용 ${server.m.storage.toFixed(1)}% · CPU ${server.m.cpu.toFixed(0)}%`;
+    q('[data-srv-line3]').textContent = `공장 ${factories.filter(f => f.m.up).length}/${factories.length} 연결 · 열린 경보 ${openBy.size}건`;
+    q('[data-srvsub="0"]').textContent = `연결 ${server.m.conns}`;
+    q('[data-srvsub="1"]').textContent = `${fmtN(server.m.rate)}/s`;
+    q('[data-srvsub="2"]').textContent = `${server.m.storage.toFixed(1)}%`;
+
+    renderTop(); renderTree(); renderDetail(); renderEvents();
+  }
+
+  function renderTop() {
+    const targets = [...devices, ...collectors, ...factories];
+    const c = st => targets.filter(x => x.state === st).length;
+    $('#counts').innerHTML = [['crit', '장애'], ['delay', '지연'], ['warn', '경고'], ['ok', '정상']]
+      .map(([k, w]) => `<span class="count">${ic(k, 'k-' + k)}${w}<b>${c(k)}</b></span>`).join('');
+    const backlog = collectors.reduce((s, x) => s + (x.m.role === 'Standby' ? 0 : x.m.sp + x.m.sn), 0);
+    const up = factories.filter(f => f.m.up);
+    const avgLat = up.length ? up.reduce((s, f) => s + f.m.lat, 0) / up.length : 0;
+    $('#kpis').innerHTML = [
+      ['factory', '공장 연결', `${up.length}/${factories.length}`], ['collector', '콜렉터 PC', collectors.length], ['plc', '설비 장비', devices.length],
+      ['receive', '수신', `${fmtN(server.m.rate)} msg/s`], ['wan', '평균 WAN', `${avgLat.toFixed(0)} ms`], ['spool', '미전송 대기', fmtN(backlog)],
+    ].map(([i, k, v]) => `<div class="kpi">${ic(i)}<span>${k}</span><b>${v}</b></div>`).join('');
+    $('#clock').textContent = hms(new Date());
+  }
+
+  // ---------------- 트리 ----------------
+  function buildTree() {
+    const label = n => n.type === 'collector' ? '콜렉터 ' + n.name : n.name;
+    const item = (n, leaf, meta = '') => `<button type="button" class="titem${leaf ? ' leaf' : ''}" data-tree="${n.id}"><svg class="ic sm k-ok" data-tdot="${n.id}" aria-hidden="true"><use href="#i-ok"/></svg>${ic(TYPE_IC(n), 'tic')}<span class="tname">${esc(label(n))}</span><span class="tmeta">${meta}</span></button>`;
+    let h = `<ul><li>${item(server, true, '')}</li>`;
+    factories.forEach(f => {
+      h += `<li><details open><summary>${item(f, false)}</summary><ul>`;
+      f.sites.forEach(s => {
+        h += `<li><details><summary>${item(s, false, s.red ? '이중화' : '')}</summary><ul>`;
+        s.collectors.forEach(c => { h += `<li>${item(c, true)}</li>`; });
+        s.devices.forEach(d => { h += `<li>${item(d, true, d.kind)}</li>`; });
+        h += '</ul></details></li>';
+      });
+      h += '</ul></details></li>';
+    });
+    $('#tree').innerHTML = h + '</ul>';
+  }
+  buildTree();
+  function renderTree() {
+    document.querySelectorAll('[data-tdot]').forEach(el => {
+      const st = stOf(nodes.get(el.dataset.tdot)) || 'ok';
+      el.setAttribute('class', 'ic sm k-' + st);
+      el.firstElementChild.setAttribute('href', '#i-' + st);
+    });
+    document.querySelectorAll('.titem').forEach(b => b.classList.toggle('sel', b.dataset.tree === selId));
+  }
+  $('#tree').addEventListener('click', e => {
+    const b = e.target.closest('[data-tree]');
+    if (b) select(b.dataset.tree, true);
+  });
+  $('#tree-search').addEventListener('input', e => {
+    const qv = e.target.value.trim();
+    document.querySelectorAll('#tree li').forEach(li => {
+      const name = li.querySelector('.tname')?.textContent || '';
+      const match = !qv || li.textContent.includes(qv);
+      li.hidden = !match;
+      if (qv && match) li.querySelectorAll('details').forEach(d => { d.open = true; });
+      void name;
+    });
+  });
+
+  // ---------------- 상세 패널 ----------------
+  function spark(arr, label, unit, color) {
+    const vals = arr.filter(v => v !== null);
+    const cur = arr.length ? arr[arr.length - 1] : null;
+    if (!vals.length) return `<div class="spark"><div class="spark-h"><span>${label}</span><b>측정 없음</b></div></div>`;
+    const max = Math.max(...vals, 1e-9) * 1.15, w = 300, hgt = 56;
+    let d = '', area = '', started = false, first = 0;
+    arr.forEach((v, i) => {
+      const x = (i / 59) * w;
+      if (v === null) { started = false; return; }
+      const y = hgt - 4 - (v / max) * (hgt - 10);
+      if (!started) { d += `M${x.toFixed(1)},${y.toFixed(1)}`; started = true; if (!area) first = x; }
+      else d += `L${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const lx = ((arr.length - 1) / 59) * w, ly = cur === null ? hgt - 4 : hgt - 4 - (cur / max) * (hgt - 10);
+    const gaps = arr.map((v, i) => v === null ? `<rect x="${(i / 59) * w - 2}" y="0" width="5" height="${hgt}" fill="var(--crit)" opacity="0.18"/>` : '').join('');
+    return `<div class="spark"><div class="spark-h"><span>${label} · 최근 60초</span><b>${cur === null ? '응답 없음' : (cur < 10 ? cur.toFixed(1) : fmtN(cur)) + ' ' + unit}</b></div>
+      <svg viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" x2="${w}" y1="${hgt / 2}" y2="${hgt / 2}" stroke="var(--line)" stroke-width="1"/>
+        ${gaps}
+        <path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+        ${cur === null ? '' : `<circle cx="${lx}" cy="${ly}" r="3" fill="${color}"/>`}
+      </svg><div class="spark-h"><span>최대 ${max / 1.15 < 10 ? (max / 1.15).toFixed(1) : fmtN(max / 1.15)} ${unit}</span><span>${first ? '' : ''}</span></div></div>`;
+  }
+  const M_IC = [['RTT', 'clock'], ['ping', 'clock'], ['응답', 'clock'], ['지연', 'clock'], ['오래된', 'clock'], ['주기', 'clock'],
+    ['태그', 'tag'], ['Bad', 'tag'], ['MQTT', 'broker'], ['스풀', 'spool'], ['미전송', 'spool'], ['CPU', 'cpu'], ['TLS', 'lock'],
+    ['역할', 'active'], ['설정', 'tag'], ['오류율', 'pulse'], ['방식', 'route'], ['전송량', 'signal'], ['수신', 'signal'],
+    ['손실', 'signal'], ['재연결', 'peer'], ['연결', 'peer'], ['경보', 'warn']];
+  const metricIc = k => (M_IC.find(([w]) => k.includes(w)) || [0, 'info'])[1];
+  const metric = (k, v, cls = '') => `<div class="metric"><span>${ic(metricIc(k), 'sm')}${k}</span><b class="${cls}">${v}</b></div>`;
+  const pill = st => `<span class="pill p-${st}">${ic(st, 'sm')}${LABEL[st]}</span>`;
+  const bar = (k, v, max, unit, color = 'var(--flow)') =>
+    `<div class="barwrap"><div class="bt"><span>${k}</span><b>${typeof v === 'number' ? v.toFixed(0) : v}${unit}</b></div><div class="bar-o"><i style="width:${Math.min(100, (typeof v === 'number' ? v : 0) / max * 100)}%;background:${color}"></i></div></div>`;
+  function nodeEvents(n, deep) {
+    const ids = new Set([n.id]);
+    if (deep) nodes.forEach(x => { if (x.id.startsWith(n.id + '/')) ids.add(x.id); });
+    if (n.type === 'server') nodes.forEach(x => ids.add(x.id));
+    const list = events.filter(e => ids.has(e.node)).slice(0, 6);
+    if (!list.length) return '<p class="foot">최근 이벤트 없음</p>';
+    return `<div class="evs">${list.map(e => `<div class="ev">${pill(e.sev)}<time>${hms(e.at)}${e.open ? ' · 발생 중' : ''}</time><p>${esc(e.msg)}</p></div>`).join('')}</div>`;
+  }
+  const childBtn = (n, meta) => { const st = stOf(n) || 'ok';
+    return `<button type="button" data-goto="${n.id}">${ic(st, 'sm k-' + st)}${ic(TYPE_IC(n), 'k-mut')}<span class="mn">${esc(n.type === 'collector' ? '콜렉터 ' + n.name : n.name)}</span><span class="mv">${meta}</span></button>`; };
+
+  function renderDetail() {
+    const n = nodes.get(selId) || server;
+    const st = n.type === 'factory' || n.type === 'server' ? n.agg : n.state;
+    let h = `<div class="panel-h"><b>상세</b><span>${{ server: '서버', factory: '공장', site: '라인', collector: '콜렉터 PC', device: '설비 장비' }[n.type]}</span></div><div class="d-body">`;
+    h += `<div class="d-top"><div class="d-tile k-${st}">${ic(TYPE_IC(n), 'lg')}</div><div class="d-head"><span class="d-type">${n.type === 'device' ? n.kind + ' · ' + esc(n.model) : n.type === 'collector' ? 'COLLECTOR PC' : n.type.toUpperCase()}</span>
+      <h2>${esc(n.type === 'collector' ? '콜렉터 ' + n.name : n.name)}</h2><span class="d-path">${esc(pathOf(n))}</span></div></div><div>${pill(st)}</div>`;
+    if (n.reason || n.type === 'site') h += `<div class="reason r-${n.state}">${esc(n.type === 'site' ? `라인 상태 ${LABEL[n.state]}` : n.reason)}</div>`;
+
+    if (n.type === 'device') {
+      const m = n.m, poll = m.tags > 0;
+      h += `<div class="mgrid">
+        ${metric(poll ? '응답 시간(RTT)' : 'ping', m.down ? '없음' : m.rtt.toFixed(poll ? 0 : 1) + ' ms', m.down ? 'bad' : m.rtt > m.base * 3 ? 'wn' : '')}
+        ${metric('마지막 응답', m.down ? `${m.last.toFixed(0)}초 전` : `${m.last.toFixed(1)}초 전`, m.down ? 'bad' : '')}
+        ${poll ? metric('태그', fmtN(m.tags)) : metric('패킷 손실', m.loss.toFixed(0) + '%', m.loss ? 'wn' : '')}
+        ${poll ? metric('Bad 태그', fmtN(m.bad), m.bad ? (m.down ? 'bad' : 'wn') : '') : metric('확인 주기', '5초')}
+        ${metric('통신 오류율', m.err.toFixed(1) + '%', m.err > 20 ? 'bad' : m.err ? 'wn' : '')}
+        ${metric('통신 방식', esc(n.proto))}</div>`;
+      if (poll) h += bar(`폴링 소요 / 주기 ${fmtN(m.cycle)} ms`, m.down ? 0 : m.poll, m.cycle, ' ms', m.poll > m.cycle ? 'var(--delay)' : 'var(--flow)');
+      h += spark(n.hist, poll ? '응답 시간' : 'ping', 'ms', 'var(--flow)');
+      const act = n.site.collectors.find(c => c.m.role === 'Active' || c.m.role === 'Standalone');
+      const sb = n.site.collectors.find(c => c.m.role === 'Standby');
+      h += `<div class="sect"><h3>수집 경로</h3><div class="pathline"><b>${esc(n.name)}</b> (${n.ip}) → ${act ? `<b>콜렉터 ${act.name}</b> ${act.m.role}` : '<b>Active 없음</b>'}${sb ? ` · ${sb.name} 대기 폴링` : ''} → ${esc(n.factory.name)} WAN ${n.factory.m.up ? n.factory.m.lat.toFixed(0) + ' ms' : '단절'} → 본사 브로커</div></div>`;
+      h += `<dl class="kv"><dt>IP</dt><dd>${n.ip}</dd><dt>모델</dt><dd>${esc(n.model)}</dd><dt>수집</dt><dd>${poll ? `폴링 ${fmtN(m.cycle)} ms · HMI 어댑터` : '연결 확인(ping·TCP 포트)'}</dd></dl>`;
+    } else if (n.type === 'collector') {
+      const m = n.m, pub = m.role !== 'Standby' && m.role !== 'Down';
+      h += `<div class="mgrid">
+        ${metric('역할', roleText(m.role), m.role === 'Down' ? 'bad' : '')}
+        ${metric('MQTT', m.role === 'Down' ? '끊김' : m.role === 'Standby' ? '관찰 연결' : m.mqtt ? '연결됨' : '끊김', !m.mqtt && pub ? 'dl' : '')}
+        ${metric('스풀 Priority', fmtN(m.sp), m.sp > 0 && pub ? 'dl' : '')}
+        ${metric('스풀 Normal', fmtN(m.sn), m.sn > 2000 ? 'dl' : '')}
+        ${metric('가장 오래된 미전송', pub ? fmtN(m.oldest) + '초' : '-', m.oldest > 10 ? 'dl' : '')}
+        ${metric('재연결', m.rec + '회')}
+        ${metric('설정 버전', m.ver)}
+        ${metric('TLS 인증서', m.cert + '일', m.cert < 30 ? 'wn' : '')}</div>`;
+      h += bar('CPU', m.cpu, 100, '%', m.cpu > 85 ? 'var(--warn)' : 'var(--flow)') + bar('메모리', m.mem, 100, '%') + bar('디스크', m.disk, 100, '%');
+      h += spark(n.hist, '발행 지연', 's', 'var(--flow)');
+      if (n.site.red) {
+        const peer = n.site.collectors.find(c => c !== n);
+        h += `<dl class="kv"><dt>PeerLink</dt><dd>${peer.m.role === 'Down' || m.role === 'Down' ? '단절' : '정상 · heartbeat 0.3 s'}</dd><dt>상대</dt><dd>${peer.name} ${peer.m.role}</dd><dt>heartbeat</dt><dd>${m.role === 'Down' ? m.hb.toFixed(0) + '초 없음' : m.hb.toFixed(1) + '초 전'}</dd></dl>`;
+      }
+      h += `<div class="sect"><h3>수집 장비</h3><div class="mini">${n.site.devices.map(d => childBtn(d, d.m.down ? '응답 없음' : d.m.tags ? d.m.rtt.toFixed(0) + ' ms' : 'ping')).join('')}</div></div>`;
+    } else if (n.type === 'site') {
+      h += `<div class="sect"><h3>콜렉터</h3><div class="mini">${n.collectors.map(c => childBtn(c, roleText(c.m.role))).join('')}</div></div>`;
+      h += `<div class="sect"><h3>장비 ${n.devices.length}</h3><div class="mini">${n.devices.map(d => childBtn(d, d.m.down ? '응답 없음' : d.m.tags ? `${d.m.rtt.toFixed(0)} ms · 태그 ${fmtN(d.m.tags)}` : 'ping')).join('')}</div></div>`;
+    } else if (n.type === 'factory') {
+      const m = n.m;
+      h += `<div class="mgrid">
+        ${metric('WAN 지연', m.up ? m.lat.toFixed(0) + ' ms' : '단절', !m.up ? 'bad' : m.lat > 250 ? 'dl' : '')}
+        ${metric('패킷 손실', m.loss.toFixed(1) + '%', m.loss > 2 ? 'dl' : '')}
+        ${metric('전송량', fmtN(m.thr) + ' msg/s')}
+        ${metric('미전송 대기', fmtN(n.sites.reduce((s, si) => s + si.collectors.reduce((a, c) => a + (c.m.role === 'Standby' ? 0 : c.m.sp + c.m.sn), 0), 0)))}</div>`;
+      h += spark(n.hist, 'WAN 지연', 'ms', 'var(--flow)');
+      h += `<div class="sect"><h3>라인</h3><div class="mini">${n.sites.map(s => childBtn(s, `콜렉터 ${s.collectors.length} · 장비 ${s.devices.length}`)).join('')}</div></div>`;
+    } else {
+      const m = server.m;
+      h += `<div class="mgrid">
+        ${metric('수신', fmtN(m.rate) + ' msg/s')}${metric('수신 지연', fmtN(m.lag) + ' ms', m.lag > 2000 ? 'dl' : '')}
+        ${metric('MQTT 연결', m.conns)}${metric('열린 경보', openBy.size, openBy.size ? 'wn' : '')}</div>`;
+      h += bar('저장소 사용', m.storage, 100, '%') + bar('CPU', m.cpu, 100, '%');
+      h += spark(server.hist, '수신량', 'msg/s', 'var(--flow)');
+      h += `<div class="sect"><h3>공장</h3><div class="mini">${factories.map(f => childBtn(f, f.m.up ? `${f.m.lat.toFixed(0)} ms · ${fmtN(f.m.thr)}/s` : 'WAN 단절')).join('')}</div></div>`;
+    }
+    h += `<div class="sect"><h3>최근 이벤트</h3>${nodeEvents(n, n.type !== 'device' && n.type !== 'collector')}</div>`;
+    if (n.type === 'device' || n.type === 'collector')
+      h += `<p class="foot">장비·콜렉터 지표는 콜렉터가 자체 메트릭으로 본사에 보내는 값입니다. 장비별 지표(응답 시간, 폴링 소요, 연결 확인)는 콜렉터 확장이 필요하며, 이 화면의 값은 시뮬레이션입니다.</p>`;
+    const el = $('#detail');
+    const st0 = el.scrollTop;
+    el.innerHTML = h + '</div>';
+    el.scrollTop = st0;
+  }
+  $('#detail').addEventListener('click', e => {
+    const b = e.target.closest('[data-goto]');
+    if (b) select(b.dataset.goto, true);
+  });
+
+  // ---------------- 이벤트 로그 ----------------
+  const evFilter = { crit: true, delay: true, warn: true, info: true, openOnly: false };
+  function renderEvTools() {
+    const cnt = k => events.filter(e => e.sev === k && (!evFilter.openOnly || e.open)).length;
+    $('#ev-tools').innerHTML = `<span class="panel-title">이벤트</span>` +
+      [['crit', '장애'], ['delay', '지연'], ['warn', '경고'], ['info', '정보']].map(([k, w]) =>
+        `<button type="button" class="chipbtn" data-f="${k}" aria-pressed="${evFilter[k]}">${ic(k, 'sm k-' + k)}${w}<b>${cnt(k)}</b></button>`).join('') +
+      `<button type="button" class="chipbtn" data-f="openOnly" aria-pressed="${evFilter.openOnly}">${ic('pulse', 'sm k-crit')}발생 중만 <b>${openBy.size}</b></button>`;
+  }
+  $('#ev-tools').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    evFilter[b.dataset.f] = !evFilter[b.dataset.f];
+    renderEvents();
+  });
+  let lastEvKey = '';
+  function renderEvents() {
+    renderEvTools();
+    const list = events.filter(e => evFilter[e.sev] && (!evFilter.openOnly || e.open)).slice(0, 120);
+    const key = list.map(e => e.id + (e.open ? 'o' : 'c')).join(',') + JSON.stringify(evFilter);
+    if (key === lastEvKey) return;
+    lastEvKey = key;
+    $('#ev-body').innerHTML = list.map(e => `<tr data-ev="${e.node}" class="${e.open ? 'open sv-' + e.sev : ''}">
+      <td>${pill(e.sev)}</td><td class="t">${hms(e.at)}</td><td class="loc">${ic(TYPE_IC(nodes.get(e.node)), 'sm')}${esc(e.path)}</td><td>${esc(e.msg)}</td>
+      <td class="st ${e.open ? 'live' : ''}">${e.open ? '발생 중' : e.closedAt ? '해제 ' + hms(e.closedAt) : '-'}</td></tr>`).join('');
+  }
+  $('#ev-body').addEventListener('click', e => {
+    const tr = e.target.closest('[data-ev]');
+    if (tr) select(tr.dataset.ev, true);
+  });
+
+  // ---------------- 확대·이동 ----------------
+  let k = 0.3, tx = 0, ty = 0, userMoved = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lodOf = kk => kk < 0.58 ? 1 : kk < 1.25 ? 2 : 3;
+  function apply() {
+    world.setAttribute('transform', `translate(${tx.toFixed(1)},${ty.toFixed(1)}) scale(${k.toFixed(4)})`);
+    const l = String(lodOf(k));
+    if (svg.dataset.lod !== l) svg.dataset.lod = l;
+    document.querySelectorAll('.lod span').forEach(s => s.classList.toggle('on', s.dataset.l === l));
+  }
+  function fit(b, padPx = 30, kmin = 0.05, kmax = 3) {
+    const r = svg.getBoundingClientRect();
+    const kk = clamp(Math.min((r.width - padPx * 2) / b.w, (r.height - padPx * 2) / b.h), kmin, kmax);
+    return { k: kk, tx: r.width / 2 - (b.x + b.w / 2) * kk, ty: r.height / 2 - (b.y + b.h / 2) * kk };
+  }
+  let anim = null;
+  function animateTo(t) {
+    if (anim) cancelAnimationFrame(anim);
+    if (reduce) { k = t.k; tx = t.tx; ty = t.ty; apply(); return; }
+    const s = { k, tx, ty }, t0 = performance.now(), dur = 520;
+    const stepA = now => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      k = s.k + (t.k - s.k) * e; tx = s.tx + (t.tx - s.tx) * e; ty = s.ty + (t.ty - s.ty) * e; apply();
+      if (p < 1) anim = requestAnimationFrame(stepA);
+    };
+    anim = requestAnimationFrame(stepA);
+  }
+  const fitAll = () => fit({ x: 0, y: 0, w: W.w, h: W.h }, 16);
+  function zoomBy(f, cx, cy) {
+    const r = svg.getBoundingClientRect();
+    cx ??= r.width / 2; cy ??= r.height / 2;
+    const k2 = clamp(k * f, 0.08, 4);
+    tx = cx - (cx - tx) * (k2 / k); ty = cy - (cy - ty) * (k2 / k); k = k2; userMoved = true; apply();
+  }
+  function focusNode(n) {
+    const target = n.type === 'device' || n.type === 'collector' ? n.site : n;
+    const b = target.type === 'server' && n.id === 'SRV' ? server.box : target.box;
+    const kmin = n.type === 'device' || n.type === 'collector' || n.type === 'site' ? 1.35 : n.type === 'factory' ? 0.62 : 0.62;
+    animateTo(fit(b, 24, kmin, 3));
+    userMoved = true;
+  }
+  function select(id, zoom) {
+    if (!nodes.has(id)) return;
+    selId = id;
+    nodeEls.forEach((el, nid) => el.classList.toggle('sel', nid === id));
+    if (zoom) focusNode(nodes.get(id));
+    renderTree(); renderDetail();
+    $('#jump').value = nodes.get(id).factory?.id || (nodes.get(id).type === 'factory' ? id : '');
+  }
+
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    zoomBy(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  const ptrs = new Map();
+  let downAt = null, moved = 0, pinch = null;
+  svg.addEventListener('pointerdown', e => {
+    svg.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) { downAt = { x: e.clientX, y: e.clientY, target: e.target }; moved = 0; svg.classList.add('dragging'); }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; }
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    const prev = ptrs.get(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2 && pinch) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      const r = svg.getBoundingClientRect();
+      zoomBy(d / pinch.d, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+      pinch.d = d; moved += 10;
+      return;
+    }
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    tx += dx; ty += dy; userMoved = true; apply();
+  });
+  const endPtr = e => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    if (ptrs.size === 0) {
+      svg.classList.remove('dragging');
+      if (downAt && moved < 6) {
+        const g = downAt.target.closest && downAt.target.closest('.node[data-id]');
+        if (g) select(g.dataset.id, true);
+      }
+      downAt = null;
+    }
+  };
+  svg.addEventListener('pointerup', endPtr);
+  svg.addEventListener('pointercancel', endPtr);
+  $('#zoom-in').addEventListener('click', () => zoomBy(1.4));
+  $('#zoom-out').addEventListener('click', () => zoomBy(1 / 1.4));
+  $('#zoom-fit').addEventListener('click', () => { animateTo(fitAll()); userMoved = false; select('SRV', false); });
+  const jump = $('#jump');
+  jump.innerHTML = `<option value="">공장으로 이동</option>` + factories.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+  jump.addEventListener('change', () => { if (jump.value) select(jump.value, true); });
+  new ResizeObserver(() => { if (!userMoved) { const t = fitAll(); k = t.k; tx = t.tx; ty = t.ty; apply(); } }).observe(svg);
+
+  // ---------------- 범례 ----------------
+  $('#legend').innerHTML = `<span class="grp">${[['ok', '정상'], ['warn', '경고'], ['delay', '지연'], ['crit', '장애']].map(([k, w]) => `<span>${ic(k, 'sm k-' + k)}${w}</span>`).join('')}</span>` +
+    `<span class="grp">${[['server', '서버'], ['factory', '공장'], ['router', '라우터'], ['collector', '콜렉터 PC'], ['plc', 'PLC'], ['hmi', 'HMI'], ['pc', 'PC'], ['gw', '장비·게이트웨이']].map(([i, w]) => `<span>${ic(i, 'sm k-ink')}${w}</span>`).join('')}</span>` +
+    `<span class="grp"><span>${ic('active', 'sm k-flow')}Active</span><span>${ic('standby', 'sm k-mut')}Standby</span><span>${ic('down', 'sm k-crit')}중단</span><span>${ic('peer', 'sm k-mut')}PeerLink</span><span><i class="ln"></i>데이터 흐름</span></span>`;
+
+  // ---------------- 시작 ----------------
+  { const t = fitAll(); k = t.k; tx = t.tx; ty = t.ty; apply(); }
+  for (let i = 0; i < 3; i++) tick();
+  select('SRV', false);
+  setInterval(tick, 1000);
+})();
+</script>
+
+</body></html>

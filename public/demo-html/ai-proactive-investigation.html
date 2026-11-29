@@ -1,0 +1,702 @@
+<!doctype html><html><head><script data-ax-guard>
+(() => {
+  'use strict';
+  // ax-prototype D-86: original draft page, real server connection disabled.
+  const blocked = (u) => {
+    try {
+      const url = new URL(String(u && u.url ? u.url : u), location.href);
+      if (url.protocol === 'data:' || url.protocol === 'blob:') return false;
+      return url.origin !== location.origin || /^\/(hist|sys)\//.test(url.pathname);
+    } catch { return true; }
+  };
+  const fail = () => Promise.reject(new TypeError('ax-prototype: 원본 시안의 실제 서버 연결은 꺼져 있습니다'));
+  const f = window.fetch.bind(window);
+  window.fetch = (input, init) => (blocked(input) ? fail() : f(input, init));
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+    if (blocked(u)) throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다');
+    return open.call(this, m, u, ...rest);
+  };
+  window.WebSocket = function () { throw new TypeError('ax-prototype: 실제 서버 연결은 꺼져 있습니다'); };
+  if (navigator.sendBeacon) navigator.sendBeacon = () => false;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('dcsPoc.')) localStorage.removeItem(k); } catch { /* storage blocked */ }
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { if (this.id === 'connDlg') return; return show.call(this); };
+  const css = document.createElement('style');
+  css.textContent = '#connDlg,#btnConn,[data-act="conn"],[data-m="conn"]{display:none!important}';
+  document.documentElement.appendChild(css);
+})();
+</script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 선제 조사</title>
+<style>
+:root{
+  --bg:#f3f4f6;--panel:#fff;--line:#dde1e7;--line2:#edf0f3;--ink:#1b2230;--sub:#596374;--mute:#8b93a1;
+  --acc:#2c5bc4;--accbg:#eaf0fb;--acc2:#bcd0f3;
+  --crit:#c0392b;--critbg:#fdecea;--warn:#9a5b00;--warnbg:#fff3dc;--info:#1f6aa8;--infobg:#e7f1fa;--ok:#2f7d4f;--okbg:#e6f4ec;
+  --c1:#2c5bc4;--c2:#8a94a6;--c3:#0f8a7e;
+  --hist:#2c5bc4;--mes:#0f8a7e;--qms:#8a4fb8;--ems:#b0663a;--cmms:#7a6a1f;
+  --r:6px;--mono:"Cascadia Mono",Consolas,"D2Coding",monospace;
+  font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+button,select,input{font:inherit;color:var(--ink)}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:5px 12px}
+button:hover{border-color:#b6bfcc}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.okb{background:var(--ok);border-color:var(--ok);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+select,input{border:1px solid var(--line);border-radius:4px;padding:4px 6px;background:#fff}
+.muted{color:var(--sub)}.small{font-size:12px}.sp{flex:1}.hidden{display:none!important}
+.mono{font-family:var(--mono);font-size:12.5px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}h2 .h2i{color:var(--acc);margin-right:7px}h3 .i{color:var(--sub);margin-right:5px}h3{font-size:14px;margin:0 0 8px}
+
+.top{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:#fff;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:16px;white-space:nowrap;display:flex;align-items:center;gap:8px}.brand .bi{width:28px;height:28px;border-radius:7px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+.brand small{font-weight:400;color:var(--sub);font-size:12px;margin-left:6px}
+.vbadge{font-size:11px;border:1px solid #c9ced6;color:var(--sub);border-radius:10px;padding:1px 8px;white-space:nowrap}
+.tabsTop{display:flex;gap:2px;height:100%}
+.tabsTop button{display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--sub);padding:0 14px}
+.tabsTop button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
+.tabsTop .n{display:inline-block;min-width:18px;border-radius:9px;background:var(--crit);color:#fff;font-size:11px;padding:0 5px;margin-left:4px}
+.demo-btn .i{margin-right:5px;width:13px;height:13px}.demo-btn{display:inline-flex;align-items:center;border-color:var(--acc);color:var(--acc);font-weight:600;white-space:nowrap}
+body.demo .demo-btn{background:var(--acc);color:#fff}
+main{flex:1;min-height:0;overflow:auto}
+.page{max-width:1500px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right,0px)) 60px max(16px,env(safe-area-inset-left,0px))}
+body.demo .page{padding-bottom:170px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0;scroll-margin-top:14px}
+.declog,.flow,.kpis{scroll-margin-top:14px}
+table.t td:last-child button{white-space:nowrap}
+.lead{font-size:15px;max-width:980px}
+.flow{display:flex;margin:14px 0 18px}
+.flow div{flex:1;background:#fff;border:1px solid var(--line);padding:10px 12px;font-size:13px;position:relative}
+.flow div+div{border-left:0}
+.flow div:first-child{border-radius:8px 0 0 8px}.flow div:last-child{border-radius:0 8px 8px 0}
+.flow b{display:block;margin-top:2px}.flow .fi{width:30px;height:30px;border-radius:8px;background:var(--line2);color:var(--sub);display:flex;align-items:center;justify-content:center;font-size:17px;margin-bottom:4px}.flow .fi.ai{background:var(--accbg);color:var(--acc)}.flow span{color:var(--sub);font-size:12px}
+.flow .who{position:absolute;top:8px;right:10px;font-size:11px;border-radius:8px;padding:0 6px;background:var(--line2);color:var(--sub)}
+.flow .who.ai{background:var(--accbg);color:var(--acc)}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th,table.t td{border-bottom:1px solid var(--line2);padding:7px 8px;text-align:left;vertical-align:top}
+table.t th{color:var(--sub);font-weight:600;font-size:12px;background:#fafbfc}
+table.t tr.click{cursor:pointer}
+table.t tr.click:hover td{background:var(--accbg)}
+.tw{overflow-x:auto}
+.i{width:1.15em;height:1.15em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em;flex:none}
+.i.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+button .i{margin-right:5px}button .i:last-child:not(:first-child){margin:0 0 0 4px}
+.area{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.area .ai{width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.area .ai .i{stroke-width:2.2}
+.area.big .ai{width:30px;height:30px;border-radius:7px;font-size:17px}
+.hwrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.hw{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:7px;padding:3px 10px 3px 3px;background:#fff;font-size:12.5px;line-height:1.25}
+.hw .hi{width:32px;height:32px;border-radius:5px;background:var(--line2);display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--ink)}
+.hw .hi .i{stroke-width:1.7}
+.hw .hl{display:flex;flex-direction:column}
+.hw .hs{font-size:11px;color:var(--sub);display:inline-flex;align-items:center;gap:3px}
+.hw.bad{border-color:#f0b8b0}.hw.bad .hi{background:var(--critbg);color:var(--crit)}.hw.bad .hs{color:var(--crit);font-weight:600}
+.hw.sus{border-color:#f0d29a}.hw.sus .hi{background:var(--warnbg);color:var(--warn)}.hw.sus .hs{color:var(--warn);font-weight:600}
+.hw.nodata{border-style:dashed}.hw.nodata .hi{background:#fff;border:1px dashed #b6bfcc;color:var(--mute)}
+.hwmini{display:flex;gap:3px;margin-top:5px}
+.hwmini span{width:22px;height:22px;border-radius:4px;background:var(--line2);display:inline-flex;align-items:center;justify-content:center;font-size:14px;color:var(--sub)}
+.hwmini span.bad{background:var(--critbg);color:var(--crit)}.hwmini span.sus{background:var(--warnbg);color:var(--warn)}.hwmini span.nodata{background:#fff;border:1px dashed #b6bfcc}
+.team{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.team .i{color:var(--sub)}
+.due{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.due .i{color:var(--sub)}
+.sys{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;border-radius:3px;padding:1px 6px 1px 4px;color:#fff;margin:0 3px 2px 0;vertical-align:1px;white-space:nowrap}.sys .i{width:12px;height:12px;stroke-width:2.4}
+.sys.Historian{background:var(--hist)}.sys.MES{background:var(--mes)}.sys.QMS{background:var(--qms)}.sys.EMS{background:var(--ems)}.sys.CMMS{background:var(--cmms)}.sys.AI{background:#596374}.sys.ERP{background:#4b5563}
+.guard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.guard div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.guard>div{display:grid;grid-template-columns:30px 1fr;column-gap:10px}.guard .gi{grid-row:span 2;width:30px;height:30px;border-radius:8px;background:var(--accbg);color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:17px}.guard b{display:block;margin-bottom:2px}
+
+/* inbox */
+.ib{display:grid;grid-template-columns:360px minmax(0,1fr);gap:14px;align-items:start}
+.list{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;position:sticky;top:0}
+.lf{display:flex;gap:4px;flex-wrap:wrap;padding:10px;border-bottom:1px solid var(--line2)}
+.lf button{display:inline-flex;align-items:center;border-radius:14px;font-size:12px;padding:2px 10px}.lf button .i{margin-right:4px}
+.lf button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.it{padding:10px 12px;border-bottom:1px solid var(--line2);cursor:pointer;border-left:3px solid transparent}
+.it:hover{background:#f8fafd}
+.it.on{background:var(--accbg);border-left-color:var(--acc)}
+.it .r1{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}.it .r1>.i{margin-right:-2px}.it .r3{margin-top:6px}
+.it .tt{font-weight:600;margin:3px 0 2px}
+.it .r3{display:flex;gap:6px;align-items:center;font-size:12px}
+.sev{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;border-radius:3px;padding:1px 6px;white-space:nowrap}.sev .i{width:13px;height:13px;stroke-width:2.4}.sev.big{font-size:13px;padding:3px 10px}.sev.big .i{width:16px;height:16px}
+.sev.crit{background:var(--critbg);color:var(--crit)}.sev.warn{background:var(--warnbg);color:var(--warn)}.sev.info{background:var(--infobg);color:var(--info)}
+.st{display:inline-flex;align-items:center;gap:4px;font-size:11px;border-radius:10px;padding:0 8px;border:1px solid var(--line);color:var(--sub);white-space:nowrap}.st .i{width:12px;height:12px;stroke-width:2.4}.st.big{font-size:13px;padding:2px 10px}.st.big .i{width:15px;height:15px}
+.st.run{border-color:var(--acc2);color:var(--acc);background:var(--accbg)}
+.st.wait{border-color:#f0d29a;color:var(--warn);background:var(--warnbg)}
+.st.done{border-color:#b8dcc6;color:var(--ok);background:var(--okbg)}
+.st.rej{color:var(--sub);background:var(--line2)}
+
+/* report */
+.rep{display:flex;flex-direction:column;gap:14px}
+.rh{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.rh .t{flex:1;min-width:280px}
+.rh .meta{font-size:12px;color:var(--sub);margin-top:4px;display:flex;gap:14px;flex-wrap:wrap}.rh .meta span{display:inline-flex;align-items:center;gap:4px}
+.steps{list-style:none;margin:0;padding:0;font-size:13px}
+.steps li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:4px 0}
+.steps .ic{width:18px;height:18px;border-radius:9px;background:var(--line2);display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:var(--sub);margin-top:1px}.steps .ic .i{width:12px;height:12px;stroke-width:3}
+.steps li.ok .ic{background:var(--acc);color:#fff}
+.steps li.run .ic{background:var(--acc2);color:var(--acc)}
+@keyframes pl{50%{opacity:.4}}
+.steps .fn{font-family:var(--mono);font-size:12px}
+.steps .out{color:var(--sub)}
+.sum{font-size:15px}
+.sum li{margin:4px 0}
+.hyp td.v{white-space:nowrap}
+.vd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:3px;padding:1px 7px}.vd .i{width:13px;height:13px;stroke-width:2.4}
+.vd.y{background:var(--critbg);color:var(--crit)}.vd.m{background:var(--warnbg);color:var(--warn)}.vd.n{background:var(--line2);color:var(--sub)}
+.imp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.imp>div{border:1px solid var(--line2);border-radius:8px;padding:8px 12px;display:grid;grid-template-columns:34px 1fr;column-gap:10px;align-items:center}.imp .ii{grid-row:span 2;width:34px;height:34px;border-radius:8px;background:var(--line2);color:var(--sub);display:flex;align-items:center;justify-content:center;font-size:19px}
+.imp .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.imp .l{font-size:12px;color:var(--sub)}
+.acts td:first-child{width:28px}
+.unk{margin:0;padding:0;list-style:none;color:var(--sub);font-size:13px}.unk li{display:flex;gap:6px;margin:3px 0}.unk .i{margin-top:2px;color:var(--warn)}
+.dec button{display:inline-flex;align-items:center}.dec{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line2);padding-top:12px;margin-top:10px}
+.declog{display:flex;gap:8px;align-items:flex-start;font-size:13px;background:var(--okbg);border:1px solid #b8dcc6;border-radius:8px;padding:8px 12px;margin-top:10px}
+.declog.rej{background:var(--line2);border-color:var(--line)}.declog>.i{font-size:17px;margin-top:1px;color:var(--ok)}.declog.rej>.i{color:var(--sub)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub);margin-bottom:4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:4px}
+.foot{font-size:12px;color:var(--mute)}
+.brief td.money{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:grid;grid-template-columns:40px 1fr;column-gap:12px;align-items:center}.kpi .ki{grid-row:span 2;width:40px;height:40px;border-radius:9px;background:var(--accbg);color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:21px}.kpi.bad .ki{background:var(--critbg);color:var(--crit)}
+.kpi .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--sub)}
+.kpi.bad .v{color:var(--crit)}
+
+svg.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:#e6e9ee}.chart .ax{font-size:11px;fill:#6b7483}
+.chart .s1{stroke:var(--c1);fill:none;stroke-width:1.7}
+.chart .s2{stroke:var(--c2);fill:none;stroke-width:1.3;stroke-dasharray:4 3}
+.chart .s3{stroke:var(--c3);fill:none;stroke-width:1.7}
+.chart .ref{stroke:var(--crit);stroke-dasharray:5 4}
+.chart .reft{font-size:11px;fill:var(--crit)}
+.chart .band{fill:#fde3df;opacity:.7}
+.chart .band2{fill:var(--accbg)}
+.chart .mk{fill:var(--crit)}.chart .mkt{font-size:11px;fill:var(--crit);font-weight:600}
+.chart .bar{fill:var(--c2)}.chart .bar.hi{fill:var(--crit)}.chart .bar.ok{fill:var(--c1)}
+
+.sub{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(1120px,94vw);background:rgba(17,23,33,.95);color:#fff;border-radius:10px;padding:12px 18px 10px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.sub .stg{font-size:12px;color:#f5c26b;font-weight:600;margin-bottom:2px}
+.sub .txt{font-size:18px;line-height:1.55;min-height:56px}
+.sub .bar2{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#aeb6c4}
+.sub .pb{flex:1;height:5px;background:#2d3646;border-radius:3px;overflow:hidden}
+.sub .pb b{display:block;height:100%;background:#f5a524}
+.sub button{display:inline-flex;align-items:center;background:#2d3646;color:#fff;border-color:#465063;padding:3px 12px;font-size:12px}
+.sub button.pri{background:#f5a524;border-color:#f5a524;color:#1b2230}
+.demo-hl{outline:3px solid #f5a524!important;outline-offset:3px;animation:dp 1.2s ease-in-out infinite;border-radius:6px}
+@keyframes dp{50%{outline-color:rgba(245,165,36,.3)}}
+@media (prefers-reduced-motion:reduce){.demo-hl,.i.spin{animation:none}}
+@media (max-width:980px){
+  .ib{grid-template-columns:minmax(0,1fr)}.list{position:static}
+  .flow{flex-direction:column}.flow div+div{border-left:1px solid var(--line);border-top:0}
+  .guard{grid-template-columns:1fr 1fr}
+  .brand small,#nowLbl{display:none}
+  .charts{grid-template-columns:1fr}
+}
+@media (max-width:560px){.tabsTop button{padding:0 12px;white-space:nowrap}.tabsTop .tl{display:none}.tabsTop .i{font-size:20px}.top{gap:6px}.vbadge{display:none}}
+</style>
+<header class="top">
+  <div class="brand">AI 선제 조사<small>가상 1공장 · 알림이 나면 AI가 먼저 조사합니다</small></div>
+  <span class="vbadge">가상 데이터</span>
+  <nav class="tabsTop" id="tabs"></nav>
+  <span class="sp"></span>
+  <span class="muted small" id="nowLbl"></span>
+  <button class="demo-btn" id="btnDemo" data-act="demo">▶ 시연</button>
+</header>
+<main id="view"></main>
+<div id="sub" class="sub hidden" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(20261128); const nz = (a = 1) => (R() - .5) * 2 * a;
+const fmt = (v, d = 0) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('ko-KR', { minimumFractionDigits:d, maximumFractionDigits:d });
+const NOW = '2026-11-28 08:00';
+/* ================= icons =================
+   Stroke icons on a 24px grid. General icons follow Lucide (ISC); hardware icons are drawn for this page. */
+const ICONS = {
+  // business areas
+  quality:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  factory:'<path d="M3 20V11l5 3v-3l5 3v-3l5 3V4h3v16z"/><path d="M7 17h1M12 17h1M17 17h1"/>',
+  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  database:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  briefcase:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  // systems
+  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  clipboard:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+  package:'<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12M7.5 4.2l9 5.2"/>',
+  sparkle:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  // hardware
+  roll:'<circle cx="9" cy="7" r="4"/><circle cx="9" cy="17" r="4"/><path d="M2 12h20"/><path d="M9 7h.01M9 17h.01"/>',
+  motor:'<rect x="3" y="6" width="13" height="11" rx="2"/><path d="M7 6v11M10 6v11M13 6v11M16 11.5h5M5 21l1.5-4M14 21l-1.5-4M4 21h11"/>',
+  bearing:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="5.5" r="1.1"/><circle cx="12" cy="18.5" r="1.1"/><circle cx="5.5" cy="12" r="1.1"/><circle cx="18.5" cy="12" r="1.1"/>',
+  mixer:'<path d="M3 4h18l-2.5 11h-13z"/><path d="M12 15v5M7 20h10"/><circle cx="9" cy="9.5" r="2"/><circle cx="15" cy="9.5" r="2"/>',
+  power:'<rect x="4" y="6" width="16" height="15" rx="1.5"/><path d="M8 2v4M16 2v4M13 9l-3 4.5h4L11 18"/>',
+  therm:'<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/><path d="M12 9v6"/>',
+  valve:'<path d="M3 8v8l8-4zM21 8v8l-8-4z"/><path d="M12 12V5M9 5h6"/>',
+  ctrl:'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 14l3-4 3 2.5 4-5M8 21h8M12 18v3"/>',
+  gauge:'<path d="M3.34 19a10 10 0 1 1 17.32 0z"/><path d="m12 15 4-5"/>',
+  cpu:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+  droplet:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  // states
+  octagon:'<path d="M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86z"/><path d="M12 8v4M12 16h.01"/>',
+  triangle:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  help:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  checkc:'<circle cx="12" cy="12" r="10"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  xc:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  loader:'<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+  hourglass:'<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+  nosignal:'<path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2.2-1.6M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5a15 15 0 0 1 11.3 3.8"/><path d="m2 2 20 20"/>',
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  // misc
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  listc:'<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  flask:'<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6M16 13H8M16 17H8M10 9H8"/>',
+  usercheck:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/>',
+  user:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  ban:'<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  scale:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1zM2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1z"/><path d="M7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  won:'<circle cx="12" cy="12" r="10"/><path d="m7 8 2 8 3-6 3 6 2-8M6.5 12h11"/>',
+  ruler:'<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
+  truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  stop:'<circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/>',
+  chart:'<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  trend:'<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  cart:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5.1"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  play:'<path d="M6 3l14 9-14 9z" fill="currentColor"/>',
+  arrow:'<path d="M5 12h14M12 5l7 7-7 7"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+};
+const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const SYS_IC = { Historian:'activity', MES:'factory', QMS:'quality', EMS:'zap', CMMS:'wrench', ERP:'package', AI:'sparkle' };
+const sysTag = s => `<span class="sys ${s}">${ic(SYS_IC[s])}${s}</span>`;
+const SEV = { crit:['octagon','긴급'], warn:['triangle','주의'], info:['info','참고'] };
+const sevTag = (s, big, noText) => `<span class="sev ${s}${big ? ' big' : ''}" title="${SEV[s][1]}">${ic(SEV[s][0])}${noText ? '' : SEV[s][1]}</span>`;
+const ST_IC = { run:'loader', wait:'hourglass', done:'checkc', rej:'xc' };
+// hardware condition: bad = abnormal, sus = suspected, ok = normal or ruled out, nodata = not received
+const HWST = { bad:['triangle','이상'], sus:['help','의심'], ok:['check','정상'], nodata:['nosignal','미수신'] };
+const hwChip = h => `<span class="hw ${h[2]}" title="${esc(h[1])} — ${HWST[h[2]][1]}"><span class="hi">${ic(h[0])}</span><span class="hl"><b>${esc(h[1])}</b><span class="hs">${ic(HWST[h[2]][0])}${HWST[h[2]][1]}</span></span></span>`;
+const IMP_IC = [[/손실|요금|비용/, 'won'], [/출하/, 'truck'], [/납기/, 'calendar'], [/길이/, 'ruler'], [/로트/, 'package'], [/에너지/, 'zap'], [/시험/, 'flask'], [/정지/, 'stop'], [/도달|최대|초과/, 'trend'], [/기간/, 'clock'], [/분석|결과/, 'chart'], [/계획/, 'target']];
+const impIc = l => (IMP_IC.find(([re]) => re.test(l)) || [, 'info'])[1];
+const TEAM_IC = [[/품질/, 'quality'], [/설비보전/, 'wrench'], [/계장/, 'cpu'], [/구매/, 'cart'], [/공정기술/, 'flask'], [/에너지/, 'zap'], [/데이터/, 'database'], [/생산/, 'factory']];
+const teamTag = t => `<span class="team">${ic((TEAM_IC.find(([re]) => re.test(t)) || [, 'user'])[1])}${esc(t)}</span>`;
+
+/* ================= charts ================= */
+function niceTicks(a, b, n) { const span = b - a, st = 10 ** Math.floor(Math.log10(span / n)), e = span / n / st, step = st * (e > 5 ? 10 : e > 2 ? 5 : e > 1 ? 2 : 1); const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6)); return out; }
+function lineChart(o) {
+  const W = o.w || 640, Hh = o.h || 220, L = 48, Rr = 64, Tt = 14, B = 24, n = o.n;
+  const all = []; o.series.forEach(s => s.v.forEach(v => { if (v != null && !isNaN(v)) all.push(v); })); (o.refs || []).forEach(r => all.push(r.y));
+  let mn = o.ymin ?? Math.min(...all), mx = o.ymax ?? Math.max(...all); if (mn === mx) { mn -= 1; mx += 1; }
+  const pv = (mx - mn) * .08; if (o.ymin == null) mn -= pv; if (o.ymax == null) mx += pv;
+  const x = i => L + (W - L - Rr) * i / Math.max(1, n - 1), y = v => Tt + (Hh - Tt - B) * (1 - (v - mn) / (mx - mn));
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(o.aria || '추세 차트')}">`;
+  for (const b of o.bands || []) s += `<rect class="${b.c || 'band'}" x="${x(b.from)}" y="${Tt}" width="${Math.max(2, x(b.to) - x(b.from))}" height="${Hh - Tt - B}"/>`;
+  for (const t of niceTicks(mn, mx, 4)) s += `<line class="grid" x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${fmt(t, Math.abs(mx - mn) < 5 ? 1 : 0)}</text>`;
+  for (const r of o.refs || []) s += `<line class="ref" x1="${L}" x2="${W - Rr}" y1="${y(r.y)}" y2="${y(r.y)}"/><text class="reft" x="${W - Rr + 4}" y="${y(r.y) + 4}">${esc(r.label)}</text>`;
+  for (const se of o.series) { let d = '', pen = false; se.v.forEach((v, i) => { if (v == null || isNaN(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; }); s += `<path class="${se.c}" d="${d}"/>`; }
+  for (const t of o.xt || []) s += `<text class="ax" x="${x(t.i)}" y="${Hh - 6}" text-anchor="middle">${esc(t.l)}</text>`;
+  for (const m of o.marks || []) s += `<circle class="mk" cx="${x(m.i)}" cy="${y(m.v)}" r="4"/><text class="mkt" x="${x(m.i) + (m.left ? -7 : 7)}" y="${y(m.v) - 7}" text-anchor="${m.left ? 'end' : 'start'}">${esc(m.l)}</text>`;
+  return s + '</svg>';
+}
+function barChart(o) {
+  const W = o.w || 640, Hh = o.h || 200, L = 44, Rr = 10, Tt = 18, B = 24, n = o.vals.length, mx = (o.max ?? Math.max(...o.vals)) * 1.15 || 1;
+  const bw = (W - L - Rr) / n, y = v => Tt + (Hh - Tt - B) * (1 - v / mx);
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(o.aria || '막대 차트')}">`;
+  for (const t of niceTicks(0, mx, 3)) s += `<line class="grid" x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L - 5}" y="${y(t) + 4}" text-anchor="end">${fmt(t, o.d || 0)}</text>`;
+  for (const r of o.refs || []) s += `<line class="ref" x1="${L}" x2="${W - Rr}" y1="${y(r.y)}" y2="${y(r.y)}"/><text class="reft" x="${W - Rr - 2}" y="${y(r.y) - 4}" text-anchor="end">${esc(r.label)}</text>`;
+  o.vals.forEach((v, i) => {
+    const cls = o.cls ? o.cls(i, v) : '';
+    s += `<rect class="bar ${cls}" x="${L + i * bw + bw * .18}" y="${y(v)}" width="${bw * .64}" height="${Hh - B - y(v)}"><title>${esc(o.labels[i])} ${fmt(v, o.d || 0)}${o.unit || ''}</title></rect>`;
+    if (o.showv) s += `<text class="ax" x="${L + i * bw + bw / 2}" y="${y(v) - 4}" text-anchor="middle">${fmt(v, o.d || 0)}</text>`;
+    s += `<text class="ax" x="${L + i * bw + bw / 2}" y="${Hh - 6}" text-anchor="middle">${esc(o.labels[i])}</text>`;
+  });
+  return s + '</svg>';
+}
+const leg = items => `<div class="legend">${items.map(([c, l, dash]) => `<span><i style="background:${c};${dash ? 'height:0;border-top:2px dashed ' + c : ''}"></i>${l}</span>`).join('')}</div>`;
+
+/* ================= scenario data (virtual) ================= */
+const AREAS = {
+  quality:{ name:'품질', color:'#8a4fb8', user:'품질 담당자', icon:'quality' },
+  prod:{ name:'생산', color:'#0f8a7e', user:'생산관리 담당자', icon:'factory' },
+  maint:{ name:'설비보전', color:'#7a6a1f', user:'설비보전 담당자', icon:'wrench' },
+  energy:{ name:'에너지', color:'#b0663a', user:'에너지 담당자', icon:'zap' },
+  data:{ name:'데이터 관리', color:'#2c5bc4', user:'데이터 관리자', icon:'database' },
+  mgmt:{ name:'경영', color:'#1b2230', user:'공장장', icon:'briefcase' },
+};
+// chart series
+const S_Q = (() => { const pv = [], sv = []; for (let h = 0; h < 24; h++) { sv.push(160); pv.push(160 + nz(.8) + (h >= 8 && h <= 20 ? 11.2 * Math.sin(Math.PI * (h - 8) / 12) : 0)); } return { pv, sv }; })();
+const LOT_Q = [{ id:'C2-261127-01', r:1.7 }, { id:'C2-261127-02', r:1.8 }, { id:'C2-261127-03', r:3.0 }, { id:'C2-261127-04', r:6.3 }, { id:'C2-261127-05', r:4.1 }, { id:'C2-261127-06', r:1.9 }];
+const S_P = (() => { const v = []; for (let d = 0; d < 14; d++) v.push(d < 7 ? 22 + nz(.25) : 19.5 + nz(.25)); return v; })();
+const OUT_P = { plan:[92,92,92,92,92,92,92], act:[90.4,91.8,89.9,84.1,83.2,84.0,83.5] };
+const BRG_NOW = 74 + 13 * .9;   // level at the end of 11/27
+const S_M = (() => { const v = []; for (let d = 0; d < 14; d++) for (let k = 0; k < 12; k++) v.push(74 + (d + k / 12) * .9 + nz(.7)); v[v.length - 1] = BRG_NOW + .9; const proj = []; for (let k = 0; k <= 11 * 12; k++) proj.push(v[v.length - 1] + k / 12 * .9); return { v, proj }; })();
+const BRG_HIT_DAY = Math.ceil((95 - (BRG_NOW + .9)) / .9);
+const brgDate = (() => { const d = new Date(Date.UTC(2026, 10, 28 + BRG_HIT_DAY)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; })();
+const S_E = (() => { const base = [], fc = [], opt = []; for (let i = 0; i < 16; i++) { const b = 2470 + nz(40) + (i >= 4 ? 20 : 0); base.push(b); const surge = i === 8 ? 600 : i === 9 ? 710 : i === 10 ? 430 : i === 11 ? 150 : 0; fc.push(b + surge); const surge2 = i === 8 ? 330 : i === 9 ? 470 : i === 10 ? 390 : i === 11 ? 330 : i === 12 ? 120 : 0; opt.push(b + surge2); } return { base, fc, opt }; })();
+const E_PEAK = Math.round(Math.max(...S_E.fc)), E_OPT = Math.round(Math.max(...S_E.opt));
+const AVAIL = [100, 100, 100, 100, 100, 31, 0, 0, 0, 0, 0, 0, 0];
+const AVAIL_L = ['9/1','9/8','9/15','9/22','9/29','10/6','10/13','10/20','10/27','11/3','11/10','11/17','11/24'];
+
+const ALERTS = [
+  { id:'AL-1127-021', dueKey:3, hw:[['roll','카렌다 2 · 3번 롤','bad'],['ctrl','온도 제어 TIC-0235','bad'],['valve','열매 공급 밸브','sus'],['gauge','두께 측정기 TG-02','ok']], area:'quality', sev:'crit', at:'11/27 15:10', title:'카렌다 2라인 두께 불량률 상승',
+    rule:'QMS 로트 불량률이 직전 7일 평균의 2배를 2개 로트 연속 넘음', owner:'품질 담당', due:'출하 전 (11/29 07:00)',
+    tools:[
+      ['QMS','qms.defect_rate', 'CAL02, 11/20~11/27, 로트별', '로트 03 3.0%, 04 6.3% (평균 1.6%)'],
+      ['QMS','qms.defect_by_type', 'CAL02, 11/27', '두께 편차 0.6% → 1.8%, 다른 유형 변화 없음'],
+      ['MES','mes.lots + mes.material_lots', 'CAL02 11/27, 투입 배합 배치', '배합 배치 MB-1127-07 (카렌다 1라인도 같은 배치 사용)'],
+      ['Historian','historian.meta.search', 'equipment=CALND2, TEMP·GAP·SPEED', '태그 14개'],
+      ['Historian','historian.values', '태그 14개, 11/27 1시간 평균', '3번 롤 환수 온도 최대 +11.2℃ (14:00), 나머지 ±0.8℃'],
+      ['QMS','qms.gauge_check', '두께 측정기 TG-02 교정·수동 비교', '수동 측정 3회와 차이 ±3 μm'],
+      ['ERP','erp.shipments', '로트 C2-261127-03~05 출하 예정', '고객사 B 11/29 07:00 출하분 61롤'],
+      ['AI','analysis.correlate', '로트별 롤 온도 편차 ↔ 두께 불량률', 'r = 0.99 (로트 6개)'],
+    ],
+    summary:['로트 C2-261127-03~05의 두께 편차 불량이 평소의 3배로 늘었습니다.','같은 시간 카렌다 2 3번 롤 환수 온도가 설정값보다 최대 11.2℃ 높았습니다 (제어 루프 TIC-0235).','세 로트 61롤이 내일 07:00 고객사 B 출하분에 들어 있어 출하 전 판정이 필요합니다.'],
+    hyps:[
+      ['3번 롤 온도 제어 이상 (TIC-0235)','편차 3℃ 넘은 10~19시가 불량 로트 시간과 겹침. 같은 시간 제어 출력(MV)이 45%→8%로 떨어졌는데도 온도가 내려가지 않음','—','유력'],
+      ['배합 원재료 편차','—','같은 배합 배치(MB-1127-07)를 쓴 카렌다 1라인 불량률은 1.8%로 정상','배제'],
+      ['두께 측정기 오차','—','교정 유효(12/15까지), 수동 측정 3회와 ±3 μm 안','배제'],
+      ['롤 간격(갭) 변동','3번 롤 간격 표준편차 소폭 증가','증가 폭(0.002 mm)이 두께 산포를 설명하기에 작음','가능'],
+    ],
+    impact:[['영향 로트','3개 (03~05)'],['불량 길이','약 640 m'],['출하 대기','61롤 · 고객사 B'],['손실 추정','약 410만 원 (시연용)']],
+    acts:[['로트 C2-261127-03~05 출하 보류, 두께 전수 재측정','품질 검사','11/28 18:00'],['TIC-0235 출력 신호와 열매 공급 밸브 점검','설비보전','11/28 10:00'],['재측정 결과로 출하·재작업 판정','품질 담당','11/28 20:00']],
+    unk:['열매 공급 밸브 개도는 계측값이 없어 확인하지 못했습니다.','3번 롤 이후(04~05 로트 사이) 작업자 조치 기록이 MES에 없습니다.'],
+    conf:'높음 (가설 1개가 근거 2종과 일치, 경쟁 가설 2개 배제)', saved:'사람이 하면 2~3시간 (QMS·MES·Historian 화면 각각 조회)',
+    charts:() => [
+      `<h3>${ic('chart')}3번 롤 환수 온도 (11/27, ℃)</h3>${leg([['var(--c1)','측정값'],['var(--c2)','설정값',1],['#fde3df','불량 로트 생산 시간']])}${lineChart({ n:24, series:[{ v:S_Q.pv, c:'s1' }, { v:S_Q.sv, c:'s2' }], bands:[{ from:8, to:20 }], xt:[0,4,8,12,16,20,23].map(i => ({ i, l:`${String(i).padStart(2,'0')}시` })), marks:[{ i:14, v:S_Q.pv[14], l:`+${fmt(S_Q.pv[14] - 160, 1)}℃` }], aria:'롤 온도 추세' })}`,
+      `<h3>${ic('chart')}로트별 불량률 (%)</h3>${barChart({ vals:LOT_Q.map(l => l.r), labels:LOT_Q.map(l => l.id.slice(-2)), d:1, showv:true, cls:(i, v) => v > 2.8 ? 'hi' : '', refs:[{ y:1.6, label:'직전 7일 1.6%' }], aria:'로트별 불량률' })}`,
+    ] },
+  { id:'AL-1128-004', dueKey:2, hw:[['roll','카렌다 1라인','ok'],['ctrl','속도 설정 (시험 중)','sus']], area:'prod', sev:'warn', at:'11/28 06:00', title:'카렌다 1라인 주간 생산 계획 달성률 92%',
+    rule:'주간 누적 생산량이 계획의 95% 아래 (매일 06:00 점검)', owner:'생산관리', due:'11/28 12:00 (주말 편성 마감)',
+    tools:[
+      ['MES','mes.plan_vs_actual', 'CAL01, 11/21~11/27, 일별', '계획 644 t · 실적 597 t (92.7%)'],
+      ['MES','mes.downtime', 'CAL01, 이번 주 vs 지난주', '정지 2.1 h vs 2.0 h (차이 없음)'],
+      ['MES','mes.lots', 'CAL01, 제품별 속도', '제품 B 22.0 → 19.5 m/min (11/21부터)'],
+      ['Historian','historian.values', 'CALND1_MAIN_SPD_SV 변경 이력', '11/21 06:12 22.0 → 19.5 (변경 사유: 두께 산포 개선 시험)'],
+      ['QMS','qms.thickness_sigma', 'CAL01 제품 B, 시험 전후', 'σ 11.0 → 10.6 μm'],
+      ['EMS','ems.intensity', 'CAL01 제품 B', '111.6 → 121.4 kWh/t (+8.9%)'],
+      ['ERP','erp.orders', '제품 B 납기', '고객사 A 11/30 납기 120 t 중 9 t 부족 예상'],
+    ],
+    summary:['카렌다 1라인 이번 주 생산이 계획보다 47 t 적습니다. 정지 시간과 불량률은 평소와 같습니다.','부족분은 제품 B 속도를 22.0 → 19.5 m/min으로 낮춘 "두께 산포 개선 시험" 때문입니다 (11/21 06:12 설정 변경).','시험 효과(두께 σ −0.4 μm)에 비해 생산 −47 t, 에너지 원단위 +8.9%의 비용이 크고, 고객사 A 11/30 납기에 9 t가 부족할 것으로 보입니다.'],
+    hyps:[
+      ['제품 B 속도 설정 변경 (시험)','설정 변경 시각부터 제품 B 로트 속도가 바로 낮아짐. 부족분 47 t 중 44 t가 제품 B','—','유력'],
+      ['정지 시간 증가','—','이번 주 2.1 h, 지난주 2.0 h','배제'],
+      ['불량 재작업 증가','—','불량률 1.7%로 지난주와 같음','배제'],
+    ],
+    impact:[['계획 대비','−47 t (92.7%)'],['납기 위험','고객사 A 9 t'],['에너지','+2,541 kWh'],['시험 효과','두께 σ −0.4 μm']],
+    acts:[['공정기술팀에 시험 계속 여부 확인 (효과 대비 비용 자료 전달)','생산관리','11/28 10:00'],['토요일 잔업 4시간 편성 검토 (제품 B 약 11 t)','생산관리','11/28 12:00'],['시험을 끝내면 속도 설정 22.0 m/min으로 복귀','공정기술','결정 후']],
+    unk:['시험의 목표 효과(σ 얼마까지)는 문서가 없어 확인하지 못했습니다.'],
+    conf:'높음 (설정 변경 기록과 생산 실적이 시각까지 일치)', saved:'주간 회의 전 원인 파악에 반나절',
+    charts:() => [
+      `<h3>${ic('chart')}제품 B 로트 평균 속도 (m/min)</h3>${lineChart({ n:14, series:[{ v:S_P, c:'s1' }], bands:[{ from:7, to:13, c:'band2' }], xt:[0,3,7,10,13].map(i => ({ i, l:['11/14','11/17','11/21','11/24','11/27'][[0,3,7,10,13].indexOf(i)] })), marks:[{ i:7, v:S_P[7], l:'11/21 설정 변경' }], aria:'제품 B 속도' })}`,
+      `<h3>${ic('chart')}일별 생산 실적 (t, 11/21~11/27)</h3>${barChart({ vals:OUT_P.act, labels:['11/21','11/22','11/23','11/24','11/25','11/26','11/27'], d:1, showv:true, refs:[{ y:92, label:'계획 92 t' }], cls:(i, v) => v < 87 ? 'hi' : '', aria:'일별 생산 실적' })}`,
+    ] },
+  { id:'AL-1128-002', dueKey:4, hw:[['mixer','반바리 믹서','ok'],['motor','메인 모터','sus'],['bearing','베어링 6322 C3','bad'],['therm','베어링 온도 센서','ok']], area:'maint', sev:'warn', at:'11/28 03:20', title:'반바리 믹서 모터 베어링 온도 상승 추세',
+    rule:'같은 부하 구간에서 7일 기울기 > 0.5℃/일', owner:'설비보전', due:'12/1 정기 정지 계획 확정 전',
+    tools:[
+      ['Historian','historian.values', 'BNBRY_MTR_BRG_TEMP_PV, 14일', `7일 기울기 +0.9℃/일, 현재 ${fmt(BRG_NOW + .9, 1)}℃`],
+      ['Historian','historian.values', '로터 속도·배치 수·주위 온도 (같은 기간)', '부하·주위 온도 변화 없음 → 부하 탓 아님'],
+      ['Historian','historian.values', 'BNBRY_MTR_CURR_PV 변동 폭', '배치 중 전류 표준편차 +12%'],
+      ['CMMS','cmms.history', 'BNBRY 모터, 유사 패턴 검색', '2025-08: 같은 패턴 21일 뒤 베어링 손상, 정지 14시간'],
+      ['CMMS','cmms.spares', '베어링 6322 C3', '재고 1개'],
+      ['MES','mes.schedule', '다음 정기 정지', '12/1(화) 06:00~14:00'],
+      ['AI','analysis.trend_projection', '선형 추세, 경보 H 95℃', `약 ${BRG_HIT_DAY}일 뒤 (${brgDate}경) 도달 예상`],
+    ],
+    summary:[`반바리 믹서 메인 모터 베어링 온도가 하루 0.9℃씩 오르고 있습니다. 부하와 주위 온도는 그대로라 베어링 자체 문제일 가능성이 큽니다.`,`지금 추세면 경보 H(95℃)에 약 ${BRG_HIT_DAY}일 뒤 도달합니다. 2025년 8월 같은 패턴은 21일 뒤 베어링 손상으로 14시간 정지했습니다.`,'12/1 정기 정지 때 교체하면 돌발 정지를 피할 수 있습니다. 예비 베어링은 1개 있습니다.'],
+    hyps:[
+      ['베어링 윤활 부족·초기 손상','온도 상승 + 전류 변동 폭 증가. 과거 손상 사례와 패턴 일치','진동 센서가 없어 직접 확인 불가','유력'],
+      ['부하 증가','—','로터 속도·배치 수·배합 중량 변화 없음','배제'],
+      ['냉각 팬·주위 온도','—','모터실 온도 변화 ±0.5℃','배제'],
+      ['온도 센서 드리프트','—','같은 축 반대편 베어링 온도도 함께 상승 (+0.6℃/일)','배제'],
+    ],
+    impact:[['예상 도달','약 '+BRG_HIT_DAY+'일 뒤 95℃'],['돌발 정지 시','배합 공급 중단 → 카렌다 2개 라인'],['과거 정지','14시간'],['손실 추정','약 3,800만 원 (시연용)']],
+    acts:[['휴대용 진동계로 베어링 진동 측정','설비보전','11/28 13:00'],['그리스 상태 확인·보충','설비보전','11/28 13:00'],['12/1 정기 정지에 베어링 교체 작업 등록','설비보전','11/29'],['예비 베어링 1개 추가 구매 요청','구매','11/29']],
+    unk:['진동 센서가 없어 손상 단계는 현장 측정으로 확인해야 합니다.','추세는 선형으로 가정했습니다. 손상이 빨라지면 더 일찍 도달할 수 있습니다.'],
+    conf:'중간 (과거 사례와 일치, 직접 계측 없음)', saved:'정기 점검 주기(월 1회) 사이에 놓칠 수 있는 추세',
+    charts:() => [
+      `<h3>${ic('chart')}모터 베어링 온도 (℃, 2시간 평균 + 추세 연장)</h3>${leg([['var(--c1)','측정값'],['var(--c2)','추세 연장 (가정)',1],['var(--crit)','경보 H 95℃']])}${lineChart({ n:S_M.v.length + S_M.proj.length - 1, series:[{ v:S_M.v, c:'s1' }, { v:[...Array(S_M.v.length - 1).fill(null), ...S_M.proj], c:'s2' }], refs:[{ y:95, label:'경보 H' }], bands:[{ from:207, to:211, c:'band2' }], marks:[{ i:167 + BRG_HIT_DAY * 12, v:95, l:`${brgDate} 도달`, left:true }], xt:[0, 84, 168, 209, 299].map((i, k) => ({ i, l:['11/14','11/21','11/28','12/1 정지','12/9'][k] })), aria:'베어링 온도' })}`,
+      `<h3>${ic('chart')}배치 중 모터 전류 표준편차 (A)</h3>${barChart({ vals:[18.1,18.4,18.0,18.6,18.9,19.4,19.8,20.1,20.3,20.9,21.0,21.4,21.6,22.0], labels:['14','15','16','17','18','19','20','21','22','23','24','25','26','27'], d:1, cls:(i) => i >= 7 ? 'hi' : '', aria:'전류 표준편차' })}<div class="foot">11월 날짜. 빨간 막대는 이번 주.</div>`,
+    ] },
+  { id:'AL-1128-005', dueKey:1, hw:[['power','수전 설비 3,000 kW','sus'],['roll','카렌다 1·2 재가동','sus'],['mixer','반바리 배치','ok']], area:'energy', sev:'warn', at:'11/28 07:30', title:`오늘 10:00~10:30 수요전력 ${fmt(E_PEAK)} kW 예상`,
+    rule:'작업 계획 기반 15분 수요 예측이 계약전력 3,000 kW를 넘음 (2시간 전 예측)', owner:'에너지 담당', due:'11/28 09:30 (재가동 30분 전)',
+    tools:[
+      ['EMS','ems.demand_forecast', '오늘 08:00~12:00, 15분', `최대 ${fmt(E_PEAK)} kW @ 10:15`],
+      ['MES','mes.schedule', '오늘 09:00~11:00 작업', '10:00 카렌다 1·2 롤 교체 후 동시 재가동, 10:05 반바리 배치'],
+      ['EMS','ems.demand_history', '같은 작업 조합 과거 사례', '11/26 10:15 실제 3,459 kW (계약 초과)'],
+      ['AI','analysis.what_if', '재가동 시각 조정 2안', `A안 카렌다 2를 10:20으로 → ${fmt(E_OPT)} kW / B안 반바리 배치 10:30으로 → 2,990 kW`],
+      ['MES','mes.plan_slack', '카렌다 2 오늘 계획 여유', '여유 1.2 t, A안 손실 0.4 t'],
+    ],
+    summary:[`작업 계획대로면 오늘 10:15 전후 수요전력이 ${fmt(E_PEAK)} kW로 계약전력 3,000 kW를 넘습니다. 11/26에도 같은 작업 조합으로 3,459 kW까지 올랐습니다.`,`카렌다 2의 재가동을 20분 늦추면(A안) 최대 ${fmt(E_OPT)} kW로 계약 안에 듭니다. 생산 손실 0.4 t는 오늘 계획 여유(1.2 t) 안입니다.`,'09:30까지 생산 반장 승인이 필요합니다. AI는 설비를 직접 조작하지 않습니다.'],
+    hyps:[
+      ['카렌다 두 라인 동시 재가동 + 반바리 배치 시작','작업 계획 시각이 겹침. 11/26 같은 조합에서 실제 초과','—','유력'],
+      ['냉동기 부하 증가','—','오늘 외기 온도 낮음, 냉동기 예측 부하 평소 수준','배제'],
+    ],
+    impact:[['예상 최대',' '+fmt(E_PEAK)+' kW'],['초과',' '+fmt(E_PEAK - 3000)+' kW'],['기본요금 영향','월 약 '+fmt((E_PEAK - 3000) * 8000 / 10000)+'만 원 (시연용)'],['A안 생산 손실','0.4 t']],
+    acts:[['카렌다 2 재가동 10:00 → 10:20 변경 요청','생산 반장','09:30'],['09:50 수요 재예측 후 확인','에너지 담당','09:50'],['롤 교체 일정 표준에 "두 라인 동시 재가동 금지" 추가 검토','생산관리','12/5']],
+    unk:['예측 오차는 과거 30일 기준 ±80 kW입니다.'],
+    conf:'중간~높음 (예측, 과거 같은 사례 1건)', saved:'사후에 알던 피크를 2시간 전에 막음',
+    charts:() => [
+      `<h3>${ic('chart')}오늘 수요전력 예측 (kW, 15분)</h3>${leg([['var(--c1)','계획대로'],['var(--c3)','A안 (카렌다 2 20분 지연)'],['var(--crit)','계약전력']])}${lineChart({ n:16, series:[{ v:S_E.fc, c:'s1' }, { v:S_E.opt, c:'s3' }], refs:[{ y:3000, label:'계약 3,000' }], xt:[0,4,8,12,15].map(i => ({ i, l:['08:00','09:00','10:00','11:00','11:45'][[0,4,8,12,15].indexOf(i)] })), marks:[{ i:9, v:S_E.fc[9], l:`${fmt(E_PEAK)} kW` }], aria:'수요 예측' })}`,
+    ] },
+  { id:'AL-1128-001', dueKey:5, hw:[['therm','냉각수 온도 센서','nodata'],['cpu','DCS I/O 카드','sus'],['droplet','냉각수 유량','ok']], area:'data', sev:'info', at:'11/28 00:00', title:'냉각롤 2 냉각수 온도 45일째 미수신',
+    rule:'매일 00:00 수집 상태 점검: 24시간 값 없음 + 메타정보 운영 상태 ACTIVE', owner:'데이터 관리', due:'12/5 (복구 요청)',
+    tools:[
+      ['Historian','historian.collection_status', '태그 104개, 최근 24시간', '미수신 1개: COOLR2_CW_TEMP_PV'],
+      ['Historian','historian.meta.get', 'COOLR2_CW_TEMP_PV', '운영 상태 ACTIVE, 마지막 값 10/14 06:00'],
+      ['CMMS','cmms.history', '냉각롤 2, 10/13~10/15', '10/14 05:40 DCS I/O 카드 교체 (WO-1014-03)'],
+      ['Historian','historian.values', '같은 계통 COOLR2_CW_FLOW_PV', '정상 수집 (센서 계통은 살아 있음)'],
+      ['AI','lineage.usage', '이 태그를 쓰는 분석·모델', '냉각 효율 분석, 냉각롤 2 에너지 기준선 모델'],
+    ],
+    summary:['냉각롤 2 냉각수 온도 태그가 10/14 06:00부터 값이 없습니다. 메타정보에는 아직 "운영"으로 되어 있습니다.','값이 끊기기 20분 전 같은 설비의 DCS I/O 카드를 교체했습니다. 카드 교체 후 채널 재연결이 빠졌을 가능성이 큽니다.','이 태그를 쓰는 분석 2개가 10/14 이전 값으로 계산되고 있어 결과를 믿기 어렵습니다.'],
+    hyps:[
+      ['I/O 카드 교체 후 채널 매핑 누락','끊긴 시각이 카드 교체 20분 뒤. 같은 카드의 다른 채널(유량)은 다른 카드라 정상','—','유력'],
+      ['온도 센서 고장','—','센서 고장이면 이상값·단선 신호가 남는데 값 자체가 없음','가능'],
+      ['태그 폐기 (쓰지 않음)','—','분석 2개가 이 태그를 쓰고 있음','배제'],
+    ],
+    impact:[['미수신 기간','45일'],['영향 분석','2개'],['영향 결과','냉각롤 2 에너지 기준선'],['비용','없음 (데이터 품질)']],
+    acts:[['DCS I/O 채널 매핑 확인·재연결','계장','12/1'],['복구 전까지 분석 2개에 "입력 미수신" 표시','데이터 관리','즉시'],['메타정보에 "복구 중" 메모와 예상 복구일 기록','데이터 관리','즉시']],
+    unk:['DCS 구성 변경 이력은 연결되어 있지 않아 매핑 상태를 직접 확인하지 못했습니다.'],
+    conf:'중간 (시각 일치, 구성 정보 없음)', saved:'45일 동안 아무도 몰랐던 문제를 하루 만에 발견',
+    charts:() => [
+      `<h3>${ic('chart')}주별 수집률 (%)</h3>${barChart({ vals:AVAIL, labels:AVAIL_L, max:100, cls:(i, v) => v < 100 ? 'hi' : 'ok', aria:'주별 수집률' })}<div class="foot">10/14 06:00 이후 값 없음. 미수신은 0이 아니라 빈 값으로 보관합니다.</div>`,
+    ] },
+];
+const BRIEF = { id:'BR-1128', area:'mgmt', sev:'info', at:'11/28 08:00', title:'아침 브리핑 — 밤사이 알림 5건 조사 결과', owner:'공장장' };
+
+const areaTag = (k, big) => `<span class="area${big ? ' big' : ''}"><span class="ai" style="background:${AREAS[k].color}">${ic(AREAS[k].icon)}</span>${AREAS[k].name}</span>`;
+/* ================= state ================= */
+const ST = Object.fromEntries(ALERTS.map(a => [a.id, { status:'wait', shown:a.tools.length, checks:a.acts.map(() => true), decision:null }]));
+let VIEW = 'overview', SEL = 'BR-1128', FILTER = 'all';
+const STATUS_L = { run:'AI 조사 중', wait:'조사 완료 · 확인 대기', done:'조치 채택', rej:'기각' };
+const stTag = (s, big) => `<span class="st ${s}${big ? ' big' : ''}">${ic(ST_IC[s], s === 'run' ? 'spin' : '')}${STATUS_L[s]}</span>`;
+const hwMini = a => a.hw ? `<div class="hwmini" aria-label="관련 설비">${a.hw.map(h => `<span class="${h[2]}" title="${esc(h[1])} — ${HWST[h[2]][1]}">${ic(h[0])}</span>`).join('')}</div>` : '';
+const h2i = (n, t) => `${ic(n, 'h2i')}${t}`;
+
+/* ================= views ================= */
+function renderTabs() {
+  const waiting = ALERTS.filter(a => ST[a.id].status === 'wait').length;
+  $('tabs').innerHTML = `<button class="${VIEW === 'overview' ? 'on' : ''}" data-act="view" data-v="overview" title="업무 영역별 시나리오">${ic('grid')}<span class="tl">업무 영역별 시나리오</span></button><button class="${VIEW === 'inbox' ? 'on' : ''}" data-act="view" data-v="inbox" title="알림 수신함">${ic('inbox')}<span class="tl">알림 수신함</span>${waiting ? `<span class="n">${waiting}</span>` : ''}</button>`;
+}
+function render() { renderTabs(); $('view').innerHTML = VIEW === 'overview' ? vOverview() : vInbox(); }
+function vOverview() {
+  const rows = [
+    ['quality','QMS 로트 불량률 급등','불량 유형 분해 → 같은 시간 공정 값 → 원재료·측정기 배제 → 출하 대기 로트 확인','출하 보류·재측정 여부','QMS, MES, Historian, ERP','원인 파악 2~3시간 → 10분, 불량 로트 출하 차단'],
+    ['prod','주간 계획 달성률 미달','정지·불량·속도로 부족분 분해 → 설정 변경 이력 → 납기 영향','잔업 편성, 시험 계속 여부','MES, Historian, QMS, EMS, ERP','회의 전 원인 확정, 납기 위험 조기 발견'],
+    ['maint','설비 상태 추세 이상','부하·환경 요인 배제 → 과거 유사 고장 검색 → 임계 도달 시점 예측 → 예비품 확인','정비 시점과 작업 등록','Historian, CMMS, MES','돌발 정지를 계획 정비로 전환'],
+    ['energy','수요전력 초과 예측','작업 계획과 예측 대조 → 과거 같은 사례 → 대안별 효과·생산 손실 계산','작업 시각 조정 승인','EMS, MES','피크 초과를 사전에 회피, 기본요금 절감'],
+    ['data','수집 중단·메타정보 불일치','마지막 값 시각 → 같은 시각 작업 기록 → 이 태그를 쓰는 분석 목록','복구 요청, 분석 제외 표시','Historian 메타, CMMS','분석·AI 결과의 신뢰 유지'],
+    ['mgmt','매일 08:00 자동','밤사이 조사 결과를 금액 영향·결정 마감 순으로 정리','오늘 결정할 것 승인','위 전체','아침 회의 준비 시간 절감, 결정 누락 방지'],
+  ];
+  return `<div class="page">
+    <h1 style="margin-bottom:6px">알림이 나면, 사람이 보기 전에 AI가 먼저 조사합니다</h1>
+    <p class="lead muted">지금은 알림을 받은 사람이 여러 시스템 화면을 열어 원인을 찾습니다. 선제 조사는 알림이 나는 순간 AI가 Historian·MES·QMS·EMS 등을 조회해 원인 가설을 검증하고, 영향과 권장 조치를 담은 보고서를 알림에 붙여 둡니다. 사람은 보고서를 보고 결정만 합니다.</p>
+    <div class="flow">
+      <div><span class="who">자동</span><span class="fi">${ic('bell')}</span><b>1. 감지</b><span>규칙·예측이 알림 발생</span></div>
+      <div><span class="who ai">AI</span><span class="fi ai">${ic('listc')}</span><b>2. 조사 계획</b><span>알림 종류별 조사 순서 선택</span></div>
+      <div><span class="who ai">AI</span><span class="fi ai">${ic('search')}</span><b>3. 데이터 조회</b><span>도구 호출, 근거 수집</span></div>
+      <div><span class="who ai">AI</span><span class="fi ai">${ic('flask')}</span><b>4. 가설 검증</b><span>유력·가능·배제 판정과 근거</span></div>
+      <div><span class="who ai">AI</span><span class="fi ai">${ic('file')}</span><b>5. 보고서</b><span>영향, 권장 조치, 확인 못 한 것</span></div>
+      <div><span class="who">사람</span><span class="fi">${ic('usercheck')}</span><b>6. 결정</b><span>채택·기각, 담당 지정</span></div>
+      <div><span class="who">자동</span><span class="fi">${ic('repeat')}</span><b>7. 학습</b><span>결정과 결과를 다음 조사에 반영</span></div>
+    </div>
+    <div class="card"><h2>${h2i('grid', '업무 영역별 시나리오')}</h2><div class="tw"><table class="t" id="ovTable">
+      <tr><th>업무 영역</th><th>알림 (트리거)</th><th>AI가 먼저 하는 조사</th><th>사람이 결정할 것</th><th>쓰는 데이터</th><th>기대 효과 (가정)</th><th></th></tr>
+      ${rows.map(r => { const a = r[0] === 'mgmt' ? BRIEF : ALERTS.find(x => x.area === r[0]); return `<tr class="click" data-act="openAlert" data-id="${a.id}"><td>${areaTag(r[0], 1)}<div class="small muted" style="margin-left:36px">${AREAS[r[0]].user}</div></td><td>${r[0] === 'mgmt' ? ic('clock') : ic('bell')} ${r[1]}${hwMini(a)}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4].split(', ').map(s => /Historian/.test(s) ? sysTag('Historian') : /^(MES|QMS|EMS|ERP|CMMS)$/.test(s) ? sysTag(s) : `<span class="small">${s}</span>`).join(' ')}</td><td>${r[5]}</td><td><button>예시 보기 ${ic('arrow')}</button></td></tr>`; }).join('')}
+    </table></div></div>
+    <div class="guard">
+      <div><span class="gi">${ic('ban')}</span><b>AI는 조치를 실행하지 않습니다</b><span>설정값 변경, 설비 조작, 출하 보류는 모두 사람이 승인합니다.</span></div>
+      <div><span class="gi">${ic('scale')}</span><b>가설마다 근거와 반대 근거</b><span>배제한 가설도 이유와 함께 보여 줘 사람이 판단을 검토할 수 있습니다.</span></div>
+      <div><span class="gi">${ic('help')}</span><b>확인하지 못한 것을 밝힘</b><span>데이터가 없어 확인 못 한 부분과 신뢰도를 보고서에 적습니다.</span></div>
+      <div><span class="gi">${ic('repeat')}</span><b>결정이 다음 조사를 바꿈</b><span>채택·기각 이유가 쌓여 조사 순서와 가설 순위에 반영됩니다.</span></div>
+    </div>
+    <p class="muted small" style="margin-top:14px">이 페이지의 조사 결과는 가상 데이터로 미리 만든 시연 내용입니다. 실제 구성에서는 사내 서버의 로컬 LLM이 알림 종류별 조사 절차에 따라 도구를 호출합니다. 금액은 모두 시연용 가정입니다.</p>
+  </div>`;
+}
+function listItem(a) {
+  const st = a.id === BRIEF.id ? null : ST[a.id];
+  return `<div class="it ${SEL === a.id ? 'on' : ''}" data-act="sel" data-id="${a.id}">
+    <div class="r1">${areaTag(a.area)}<span class="sp"></span>${ic('clock')}${a.at}</div>
+    <div class="tt">${esc(a.title)}</div>${hwMini(a)}
+    <div class="r3">${a.id === BRIEF.id ? `<span class="st run">${ic('sparkle')}자동 생성</span>` : `${sevTag(a.sev)}${stTag(st.status)}`}<span class="sp"></span><span class="muted">${teamTag(a.owner)}</span></div></div>`;
+}
+function vInbox() {
+  const items = [BRIEF, ...ALERTS].filter(a => FILTER === 'all' || a.area === FILTER);
+  return `<div class="page"><div class="ib">
+    <aside class="list" id="list"><div class="lf">${[['all','전체'], ...Object.entries(AREAS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${FILTER === k ? 'on' : ''}" data-act="filter" data-v="${k}">${k === 'all' ? '' : ic(AREAS[k].icon)}${l}</button>`).join('')}</div>${items.map(listItem).join('')}</aside>
+    <section id="report">${SEL === BRIEF.id ? vBrief() : vReport(ALERTS.find(a => a.id === SEL))}</section>
+  </div></div>`;
+}
+function vReport(a) {
+  const st = ST[a.id];
+  const steps = a.tools.map((t, i) => i < st.shown ? `<li class="${st.status === 'run' && i === st.shown - 1 ? 'run' : 'ok'}"><span class="ic">${st.status === 'run' && i === st.shown - 1 ? ic('loader', 'spin') : ic('check')}</span><span>${sysTag(t[0])}<span class="fn">${esc(t[1])}</span> <span class="muted">(${esc(t[2])})</span><br><span class="out">→ ${st.status === 'run' && i === st.shown - 1 ? '조회 중' : esc(t[3])}</span></span></li>` : '').join('');
+  const ready = st.status !== 'run';
+  const vdc = v => v === '유력' ? 'y' : v === '가능' ? 'm' : 'n';
+  return `<div class="rep">
+    <div class="card"><div class="rh"><div class="t"><div class="small muted">${areaTag(a.area)} · ${a.id} · 발생 ${a.at}</div><h1 style="margin-top:4px">${esc(a.title)}</h1>
+      <div class="meta"><span>${ic('bell')}감지 규칙: ${esc(a.rule)}</span><span>${ic('user')}담당: ${a.owner}</span><span>${ic('clock')}결정 마감: ${a.due}</span></div>
+      <div class="hwrow" id="secHw" aria-label="관련 설비 상태">${a.hw.map(hwChip).join('')}</div></div>
+      ${sevTag(a.sev, 1)}${stTag(st.status, 1)}</div></div>
+    <div class="card" id="secTools"><h2>${h2i('search', 'AI 조사 과정')} <span class="muted small">도구 ${Math.min(st.shown, a.tools.length)}/${a.tools.length}회 호출 · 로컬 LLM (가정)</span></h2><ol class="steps">${steps}</ol></div>
+    ${ready ? `
+    <div class="card" id="secSum"><h2>${h2i('file', '조사 결론')}</h2><ul class="sum">${a.summary.map(s => `<li>${esc(s)}</li>`).join('')}</ul><div class="foot">${ic('target')} 신뢰도: ${esc(a.conf)} · ${ic('clock')} 사람이 직접 조사할 때: ${esc(a.saved)}</div></div>
+    <div class="card" id="secHyp"><h2>${h2i('flask', '원인 가설 검증')}</h2><div class="tw"><table class="t hyp"><tr><th>가설</th><th>지지 근거</th><th>반대 근거</th><th>판정</th></tr>${a.hyps.map(h => `<tr><td><b>${esc(h[0])}</b></td><td>${esc(h[1])}</td><td>${esc(h[2])}</td><td class="v"><span class="vd ${vdc(h[3])}">${ic(h[3] === '유력' ? 'target' : h[3] === '가능' ? 'help' : 'x')}${h[3]}</span></td></tr>`).join('')}</table></div></div>
+    <div class="charts" id="secChart">${a.charts().map(c => `<div class="card">${c}</div>`).join('')}</div>
+    <div class="card" id="secImp"><h2>${h2i('trend', '영향')}</h2><div class="imp">${a.impact.map(([l, v]) => `<div><span class="ii">${ic(impIc(l))}</span><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div></div>
+    <div class="card" id="secAct"><h2>${h2i('listc', '권장 조치')} <span class="muted small">— 채택할 항목을 고르세요</span></h2><table class="t acts"><tr><th></th><th>조치</th><th>담당</th><th>기한</th></tr>${a.acts.map((x, i) => `<tr><td><input type="checkbox" id="ck_${a.id}_${i}" data-ck="${i}" ${st.checks[i] ? 'checked' : ''} ${st.decision ? 'disabled' : ''} aria-label="채택"></td><td>${esc(x[0])}</td><td>${teamTag(x[1])}</td><td><span class="due">${ic('clock')}${esc(x[2])}</span></td></tr>`).join('')}</table>
+      <h3 style="margin-top:12px">${ic('help')}확인하지 못한 것</h3><ul class="unk">${a.unk.map(u => `<li>${ic('eye')}<span>${esc(u)}</span></li>`).join('')}</ul>
+      ${st.decision ? `<div class="declog ${st.decision.kind === 'rej' ? 'rej' : ''}">${ic(st.decision.kind === 'rej' ? 'xc' : 'checkc')}<span>${esc(st.decision.text)}</span></div>` : `
+      <div class="dec" id="secDec"><button class="okb" data-act="accept" data-id="${a.id}">${ic('check')}선택한 조치 채택 → 작업 등록</button>
+        <select id="rejWhy_${a.id}" aria-label="기각 사유"><option>원인 판단이 다름</option><option>이미 조치함</option><option>영향이 작음</option></select><button data-act="reject" data-id="${a.id}">${ic('x')}기각</button>
+        <span class="sp"></span><button data-act="rerun" data-id="${a.id}" title="조사를 처음부터 다시 실행합니다">${ic('refresh')}조사 다시 실행</button></div>`}
+    </div>` : ''}
+  </div>`;
+}
+function vBrief() {
+  const order = { crit:0, warn:1, info:2 };
+  const rows = ALERTS.slice().sort((a, b) => a.dueKey - b.dueKey);
+  const waiting = ALERTS.filter(a => ST[a.id].status === 'wait');
+  const money = { 'AL-1127-021':410, 'AL-1128-004':0, 'AL-1128-002':3800, 'AL-1128-005':Math.round((E_PEAK - 3000) * 8000 / 10000), 'AL-1128-001':0 };
+  return `<div class="rep">
+    <div class="card"><div class="small muted">${areaTag('mgmt')} · ${BRIEF.id} · 자동 생성 ${BRIEF.at}</div><h1 style="margin-top:4px">${BRIEF.title}</h1>
+      <div class="meta muted small" style="margin-top:4px">밤사이 생긴 알림마다 AI가 조사를 마쳤습니다. 오늘 결정할 것을 마감 순서로 정리했습니다.</div></div>
+    <div class="kpis" id="secBriefK"><div class="kpi"><span class="ki">${ic('checkc')}</span><div class="v">${ALERTS.length}</div><div class="l">조사 완료 알림</div></div><div class="kpi bad"><span class="ki">${ic('hourglass')}</span><div class="v">${waiting.length}</div><div class="l">결정 대기</div></div><div class="kpi"><span class="ki">${ic('won')}</span><div class="v">${fmt(Object.values(money).reduce((a, b) => a + b, 0))}만 원</div><div class="l">막을 수 있는 손실 추정 (시연용)</div></div><div class="kpi"><span class="ki">${ic('database')}</span><div class="v">${ALERTS.reduce((a, x) => a + x.tools.length, 0)}회</div><div class="l">AI 데이터 조회</div></div></div>
+    <div class="card" id="secBrief"><h2>${h2i('calendar', '오늘 결정할 것')}</h2><div class="tw"><table class="t brief"><tr><th>마감</th><th>업무</th><th>알림</th><th>AI 결론 (한 줄)</th><th class="money">손실 추정</th><th>상태</th></tr>
+      ${rows.map(a => `<tr class="click" data-act="sel" data-id="${a.id}"><td><span class="due">${ic('clock')}${a.due}</span></td><td>${areaTag(a.area)}</td><td>${sevTag(a.sev, 0, 1)} ${esc(a.title)}${hwMini(a)}</td><td>${esc(a.summary[1])}</td><td class="money">${money[a.id] ? fmt(money[a.id]) + '만 원' : '—'}</td><td>${stTag(ST[a.id].status)}</td></tr>`).join('')}</table></div>
+      <div class="foot" style="margin-top:8px">행을 누르면 조사 보고서로 갑니다. 금액은 시연용 가정입니다.</div></div>
+  </div>`;
+}
+
+/* ================= actions ================= */
+function decide(id, kind) {
+  const a = ALERTS.find(x => x.id === id), st = ST[id];
+  if (kind === 'done') {
+    const picked = a.acts.filter((_, i) => st.checks[i]);
+    if (!picked.length) { alertMsg('채택할 조치를 하나 이상 고르세요.'); return; }
+    st.decision = { kind, text:`${NOW.slice(5).replace('-', '/')} ${a.owner}이(가) 조치 ${picked.length}개를 채택했습니다: ${picked.map(p => `${p[0]} (${p[1]}, ${p[2]})`).join(' · ')}. 작업으로 등록하고, 결정 내용은 다음 조사에 반영합니다.` };
+  } else {
+    const why = $(`rejWhy_${id}`)?.value || '원인 판단이 다름';
+    st.decision = { kind, text:`${NOW.slice(5).replace('-', '/')} ${a.owner}이(가) 기각했습니다. 사유: ${why}. 이 사유는 같은 종류 알림의 가설 순위에 반영합니다.` };
+  }
+  st.status = kind; render();
+}
+function alertMsg(t) { const d = document.createElement('div'); d.className = 'declog rej'; d.textContent = t; $('secDec')?.after(d); setTimeout(() => d.remove(), 3000); }
+async function investigate(id, fast) {
+  const a = ALERTS.find(x => x.id === id), st = ST[id];
+  st.status = 'run'; st.shown = 0; st.decision = null; st.checks = a.acts.map(() => true);
+  SEL = id; VIEW = 'inbox'; render();
+  for (let i = 1; i <= a.tools.length; i++) { if (DEMO.stopReq) break; st.shown = i; if (SEL === id && VIEW === 'inbox') { $('report').innerHTML = vReport(a); } await sleep(fast ? 60 : 650); }
+  st.shown = a.tools.length; st.status = 'wait'; render();
+}
+const ACT = {
+  view: b => { VIEW = b.dataset.v; render(); },
+  openAlert: b => { SEL = b.dataset.id; VIEW = 'inbox'; FILTER = 'all'; render(); $('view').scrollTop = 0; },
+  sel: b => { SEL = b.dataset.id; render(); $('view').scrollTop = 0; },
+  filter: b => { FILTER = b.dataset.v; render(); },
+  accept: b => decide(b.dataset.id, 'done'),
+  reject: b => decide(b.dataset.id, 'rej'),
+  rerun: b => investigate(b.dataset.id),
+  demo: () => { if (DEMO.on) { DEMO.on = false; return; } runDemo(); },
+  demoPause: () => { DEMO.paused = !DEMO.paused; showSub(DEMO.text, DEMO.stage); },
+  demoNext: () => { DEMO.skip = true; DEMO.paused = false; },
+  demoStop: () => { DEMO.on = false; },
+  demoClose: () => { $('sub').classList.add('hidden'); document.body.classList.remove('demo'); hl(null); },
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { ACT[b.dataset.act]?.(b, e); } });
+document.addEventListener('change', e => { const c = e.target.closest('[data-ck]'); if (c && SEL) { ST[SEL].checks[+c.dataset.ck] = c.checked; } });
+
+/* ================= demo ================= */
+const DEMO = { on:false, paused:false, skip:false, i:0, n:1 };
+const SCRIPT = [];
+function addAlertSteps(id, intro, sumSay, hypSay, actSay, decide_) {
+  const a = ALERTS.find(x => x.id === id), stage = `${AREAS[a.area].name} · ${AREAS[a.area].user}`;
+  SCRIPT.push({ stage, say:intro, do: async () => { await investigate(id); }, hl:'#secTools' });
+  SCRIPT.push({ stage, say:sumSay, hl:'#secSum' });
+  SCRIPT.push({ stage, say:hypSay, hl:'#secHyp' });
+  SCRIPT.push({ stage, say:actSay, hl:'#secImp' });
+  SCRIPT.push({ stage, say:decide_, do: () => { ACT.accept({ dataset:{ id } }); }, hl:'.declog' });
+}
+SCRIPT.push({ stage:'시연 시작', say:'AI 선제 조사 시연입니다. 알림이 나는 순간 AI가 먼저 데이터를 조회해 원인 가설을 검증하고, 사람은 보고서를 보고 결정만 하는 방식을 업무 영역 6개로 보여 줍니다.', do: () => { VIEW = 'overview'; render(); }, hl:'.flow' });
+SCRIPT.push({ stage:'업무 영역별 시나리오', say:'품질, 생산, 설비보전, 에너지, 데이터 관리, 경영. 영역마다 알림 종류, AI가 하는 조사, 사람이 결정할 것이 다릅니다.', hl:'#ovTable' });
+SCRIPT.push({ stage:'알림 수신함', say:'11/28 아침 08:00, 알림 수신함입니다. 밤사이 알림 5건이 들어왔고, 모두 AI 조사가 끝나 "확인 대기" 상태입니다. 하나씩 조사 과정을 다시 돌려 보겠습니다.', do: () => { VIEW = 'inbox'; SEL = 'AL-1127-021'; render(); }, hl:'#list' });
+addAlertSteps('AL-1127-021',
+  '품질: 카렌다 2라인 불량률이 두 로트 연속 평소의 2배를 넘자 알림이 났습니다. AI가 QMS, MES, Historian, ERP를 차례로 조회합니다.',
+  '결론: 두께 편차 불량이 3배로 늘었고, 같은 시간 3번 롤 온도가 최대 11.2℃ 높았습니다. 세 로트 61롤이 내일 고객사 B 출하분이라 판정이 급합니다.',
+  '가설 검증: 롤 온도 제어 이상이 "유력"입니다. 원재료는 같은 배합 배치를 쓴 1라인이 정상이라 배제, 측정기는 수동 측정과 일치해 배제했습니다.',
+  '영향과 권장 조치: 출하 보류와 재측정, 온도 제어 루프 점검. 그래프로 불량 로트 시간과 온도 이탈이 겹치는 것을 바로 확인합니다.',
+  '품질 담당자가 권장 조치를 채택했습니다. 작업으로 등록되고, 결정은 다음 조사에 반영됩니다. 사람이 하면 2~3시간 걸리는 조사입니다.');
+addAlertSteps('AL-1128-004',
+  '생산: 06:00 점검에서 카렌다 1라인 주간 생산 달성률이 92%로 나왔습니다. AI가 부족분을 정지·불량·속도로 나눠 봅니다.',
+  '결론: 정지와 불량은 평소와 같고, 제품 B 속도를 22에서 19.5 m/min으로 낮춘 시험 때문에 47 t가 부족합니다. 고객사 A 납기에 9 t가 모자랄 수 있습니다.',
+  '가설 검증: 설정 변경 시각과 생산 감소 시점이 정확히 일치합니다. 시험 효과는 두께 σ 0.4 μm 개선으로 비용에 비해 작습니다.',
+  '권장 조치: 공정기술팀에 시험 계속 여부를 묻고, 토요일 잔업을 검토합니다. 판단 자료(효과 대비 비용)를 AI가 이미 정리해 두었습니다.',
+  '생산관리 담당자가 채택했습니다. 주간 회의 전에 원인과 대안이 준비됩니다.');
+addAlertSteps('AL-1128-002',
+  '설비보전: 반바리 믹서 모터 베어링 온도가 하루 0.9℃씩 오른다는 추세 알림입니다. AI가 부하 탓인지부터 가립니다.',
+  '결론: 부하와 주위 온도는 그대로라 베어링 자체 문제로 봅니다. 지금 추세면 열흘 안팎에 경보 온도에 닿고, 작년 8월 같은 패턴은 14시간 정지로 이어졌습니다.',
+  '가설 검증: 반대편 베어링도 함께 올라 센서 오차는 배제했습니다. 진동 센서가 없어 손상 정도는 "확인하지 못한 것"으로 따로 적었습니다.',
+  '권장 조치: 오늘 휴대용 진동 측정, 12/1 정기 정지 때 베어링 교체, 예비품 추가 구매. 돌발 정지를 계획 정비로 바꿉니다.',
+  '설비보전 담당자가 채택했습니다. 12/1 정기 정지 작업 목록에 베어링 교체가 올라갑니다.');
+addAlertSteps('AL-1128-005',
+  '에너지: 이번 알림은 일이 생기기 전입니다. 07:30 예측에서 오늘 10:15 수요전력이 계약전력을 넘을 것으로 나왔습니다.',
+  `결론: 10:00에 카렌다 두 라인이 동시에 재가동하고 반바리 배치가 겹칩니다. 카렌다 2를 20분 늦추면 ${fmt(E_OPT)} kW로 계약 안에 들고, 생산 손실은 계획 여유 안입니다.`,
+  '가설 검증: 11/26에도 같은 작업 조합으로 3,459 kW까지 올랐습니다. AI는 대안 두 개의 효과를 계산했을 뿐, 설비는 조작하지 않습니다.',
+  '영향과 조치: 초과하면 기본요금이 오릅니다. 생산 반장 승인 마감은 09:30입니다.',
+  '에너지 담당자가 채택했고, 재가동 시각 변경 요청이 생산 반장에게 갔습니다. 사후에 알던 피크를 2시간 전에 막는 장면입니다.');
+addAlertSteps('AL-1128-001',
+  '데이터 관리: 매일 자정 점검에서 냉각수 온도 태그가 45일째 비어 있는 것을 찾았습니다. 메타정보에는 아직 "운영"입니다.',
+  '결론: 값이 끊기기 20분 전에 같은 설비의 DCS I/O 카드를 교체했습니다. 재연결 누락 가능성이 크고, 이 태그를 쓰는 분석 2개의 결과를 믿기 어렵습니다.',
+  '가설 검증: 같은 계통 유량 값은 정상이라 계통 전체 문제는 아닙니다. 태그를 쓰는 분석이 있어 "폐기"는 배제했습니다.',
+  '권장 조치: 계장팀 채널 확인, 복구 전까지 분석에 "입력 미수신" 표시. AI 결과의 신뢰를 지키는 일입니다.',
+  '데이터 관리자가 채택했습니다. 45일 동안 아무도 몰랐던 문제를 하루 만에 찾았습니다.');
+SCRIPT.push({ stage:'경영 · 공장장', say:'마지막으로 08:00에 자동으로 만들어지는 아침 브리핑입니다. 알림 5건의 결론, 손실 추정, 결정 마감, 처리 상태를 한 표로 봅니다.', do: () => { SEL = BRIEF.id; FILTER = 'all'; render(); }, hl:'#secBrief' });
+SCRIPT.push({ stage:'경영 · 공장장', say:'공장장은 화면을 여러 개 열지 않고, 행을 눌러 근거가 담긴 조사 보고서로 들어갑니다. 사람이 결정하고 AI가 준비하는 구조입니다.', hl:'#secBriefK' });
+
+function hl(sel) { document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl')); if (!sel) return; const el = document.querySelector(sel); if (el) { el.classList.add('demo-hl'); el.scrollIntoView({ block:'start', behavior:'smooth' }); } }
+function showSub(text, stage, end) {
+  DEMO.text = text; DEMO.stage = stage; const i = Math.min(DEMO.i + 1, SCRIPT.length);
+  $('sub').innerHTML = `<div class="stg">${esc(stage || '')}</div><div class="txt">${esc(text)}</div><div class="bar2"><span>${i} / ${SCRIPT.length}</span><span class="pb"><b style="width:${i / SCRIPT.length * 100}%"></b></span>${end ? '<button class="pri" data-act="demoClose">닫기</button>' : `<button data-act="demoPause">${DEMO.paused ? '▶ 계속' : '❚❚ 일시정지'}</button><button data-act="demoNext">다음 ▶▶</button><button data-act="demoStop">■ 끝내기</button>`}</div>`;
+  $('sub').classList.remove('hidden');
+}
+function dwait(ms) { return new Promise(res => { let left = ms; const tick = () => { if (!DEMO.on || DEMO.skip) { DEMO.skip = false; return res(); } if (!DEMO.paused) left -= 100; if (left <= 0) return res(); setTimeout(tick, 100); }; tick(); }); }
+async function runDemo() {
+  DEMO.on = true; DEMO.paused = false; DEMO.skip = false; DEMO.stopReq = false; document.body.classList.add('demo');
+  for (const a of ALERTS) ST[a.id] = { status:'wait', shown:a.tools.length, checks:a.acts.map(() => true), decision:null };
+  for (DEMO.i = 0; DEMO.i < SCRIPT.length && DEMO.on; DEMO.i++) {
+    const s = SCRIPT[DEMO.i];
+    showSub(s.say, s.stage);
+    try { await s.do?.(); } catch (e) { console.error(e); }
+    hl(s.hl);
+    await dwait(Math.max(4500, s.say.length * 80));
+  }
+  const stopped = DEMO.i < SCRIPT.length; DEMO.on = false; hl(null); DEMO.i = SCRIPT.length - 1;
+  showSub(stopped ? '시연을 멈췄습니다. 화면은 그대로 둘러볼 수 있습니다.' : '시연을 마쳤습니다. 알림을 골라 "조사 다시 실행"으로 조사 과정을 다시 보거나, 조치를 채택·기각해 보세요.', stopped ? '시연 중지' : '시연 끝', true);
+}
+
+$('nowLbl').innerHTML = `${ic('clock')} 기준 시각 ${NOW}`;
+document.querySelector('.brand').insertAdjacentHTML('afterbegin', `<span class="bi">${ic('sparkle')}</span>`);
+$('btnDemo').innerHTML = `${ic('play')}시연`;
+render();
+</script>
+
+
+</body></html>

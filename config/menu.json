@@ -1,11 +1,11 @@
 {
   "_notice": "메뉴의 단일 출처. phase: now = 이번 버전에서 구현, next = 메뉴에만 두고 '다음 버전에서 제공' 안내. siteScope는 docs/decisions.md D-04.",
   "roles": [
-    { "id": "executive", "name": "경영진", "home": "EXE-010", "groupOrder": ["EXE", "OPS", "QUA", "MNT", "ENG", "AIX", "SET", "DMO"] },
-    { "id": "plant", "name": "공장장", "home": "OPS-010", "groupOrder": ["OPS", "MNT", "QUA", "ENG", "EXE", "AIX", "SET", "DMO"] },
-    { "id": "quality", "name": "품질", "home": "QUA-020", "groupOrder": ["QUA", "OPS", "MNT", "AIX", "EXE", "ENG", "SET", "DMO"] },
-    { "id": "maintenance", "name": "설비·정비", "home": "MNT-010", "groupOrder": ["MNT", "OPS", "ENG", "AIX", "QUA", "EXE", "SET", "DMO"] },
-    { "id": "admin", "name": "관리자", "home": "SET-010", "groupOrder": ["SET", "AIX", "EXE", "OPS", "QUA", "MNT", "ENG", "DMO"] }
+    { "id": "executive", "name": "경영진", "home": "EXE-010", "groupOrder": ["EXE", "OPS", "QUA", "MNT", "ENG", "AIX", "SET", "DMO", "HTM"] },
+    { "id": "plant", "name": "공장장", "home": "OPS-010", "groupOrder": ["OPS", "MNT", "QUA", "ENG", "EXE", "AIX", "SET", "DMO", "HTM"] },
+    { "id": "quality", "name": "품질", "home": "QUA-020", "groupOrder": ["QUA", "OPS", "MNT", "AIX", "EXE", "ENG", "SET", "DMO", "HTM"] },
+    { "id": "maintenance", "name": "설비·정비", "home": "MNT-010", "groupOrder": ["MNT", "OPS", "ENG", "AIX", "QUA", "EXE", "SET", "DMO", "HTM"] },
+    { "id": "admin", "name": "관리자", "home": "SET-010", "groupOrder": ["SET", "AIX", "EXE", "OPS", "QUA", "MNT", "ENG", "DMO", "HTM"] }
   ],
   "groups": [
     { "code": "EXE", "name": "경영" },
@@ -15,7 +15,8 @@
     { "code": "ENG", "name": "에너지·탄소" },
     { "code": "AIX", "name": "AI" },
     { "code": "SET", "name": "설정·관리" },
-    { "code": "DMO", "name": "시연 공장" }
+    { "code": "DMO", "name": "시연 공장" },
+    { "code": "HTM", "name": "시연 HTML" }
   ],
   "screens": [
     { "id": "EXE-010", "group": "EXE", "name": "경영 현황", "pattern": "P1", "siteScope": "site-or-company", "view": "조회", "phase": "now", "mobile": true, "summary": "생산·품질·설비·원가·리스크와 AX 효과를 한 화면에서 본다" },
@@ -70,7 +71,21 @@
     { "id":  "DMO-110", "group":  "DMO", "name":  "기능 정의", "pattern":  "P10", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "통합 분석 기능의 구성과 데이터 흐름을 설명한다" },
     { "id":  "DMO-120", "group":  "DMO", "name":  "AI 선제 조사", "pattern":  "P5", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "알림이 나면 AI가 먼저 조사한 보고서(가설·영향·권장 조치)를 보고 사람이 판정한다" },
     { "id":  "DMO-130", "group":  "DMO", "name":  "질의응답", "pattern":  "P12", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "시연 공장 데이터에 대해 묻고 근거 화면으로 이어 간다" },
-    { "id":  "DMO-140", "group":  "DMO", "name":  "태그 메타정보 설정", "pattern":  "P6", "siteScope":  "common", "view":  "관리", "edit":  "관리", "phase":  "now", "summary":  "수집 태그의 측정 대상·단위·설비 연결을 자료 업로드와 자동 지정으로 설정한다" }
+    { "id":  "DMO-140", "group":  "DMO", "name":  "태그 메타정보 설정", "pattern":  "P6", "siteScope":  "common", "view":  "관리", "edit":  "관리", "phase":  "now", "summary":  "수집 태그의 측정 대상·단위·설비 연결을 자료 업로드와 자동 지정으로 설정한다" },
+    { "id":  "HTM-010", "group":  "HTM", "name":  "설비 통신 관제", "pattern":  "P2", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "공장·라인·수집 PC·설비의 통신 상태를 실시간 관제하는 원본 시안(시뮬레이션)" },
+    { "id":  "HTM-020", "group":  "HTM", "name":  "제조 AX 통합 분석 · 카렌다 라인", "pattern":  "P1", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "카렌다 라인의 통합 현황·품질·에너지·개선 과제를 다루는 원본 시안" },
+    { "id":  "HTM-030", "group":  "HTM", "name":  "TAG 메타정보 초기 설정 가이드", "pattern":  "P6", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "태그 메타정보를 자료 업로드와 자동 지정으로 채우는 원본 시안" },
+    { "id":  "HTM-040", "group":  "HTM", "name":  "Historian Collector 구성도", "pattern":  "P10", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "수집기(Historian Collector)의 구성·데이터 흐름을 설명하는 원본 문서" },
+    { "id":  "HTM-050", "group":  "HTM", "name":  "AI 선제 조사", "pattern":  "P5", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "알림을 AI가 먼저 조사한 보고서를 보는 원본 시안" },
+    { "id":  "HTM-060", "group":  "HTM", "name":  "제조 AX 질의응답", "pattern":  "P12", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "공장 데이터에 대해 묻고 답하는 원본 시안" },
+    { "id":  "HTM-070", "group":  "HTM", "name":  "카렌다 라이브 트윈 모바일", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "카렌다 라이브 트윈의 휴대폰 가로 화면 원본 시안" },
+    { "id":  "HTM-080", "group":  "HTM", "name":  "카렌다 라이브 트윈", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "물류 흐름·가상 CCTV·걷기가 있는 카렌다 3D 원본 시안" },
+    { "id":  "HTM-090", "group":  "HTM", "name":  "카렌다 공정 뷰", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "밝은 테마의 카렌다 라인 3D 공정 뷰 원본 시안" },
+    { "id":  "HTM-100", "group":  "HTM", "name":  "사일로 공정 뷰", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "사일로·슈퍼믹서 구역 3D 공정 뷰 원본 시안" },
+    { "id":  "HTM-110", "group":  "HTM", "name":  "카렌다 디지털 공장", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "밀폐형 캐비닛 모델의 카렌다 3D 원본 시안" },
+    { "id":  "HTM-120", "group":  "HTM", "name":  "카렌다 디지털 트윈", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "어두운 유리 패널 테마의 카렌다 3D 원본 시안" },
+    { "id":  "HTM-130", "group":  "HTM", "name":  "카렌다 실사 공장", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "사실적 기계 모델의 카렌다 3D 원본 시안" },
+    { "id":  "HTM-140", "group":  "HTM", "name":  "사일로 홀로그램 뷰", "pattern":  "P13", "siteScope":  "common", "view":  "조회", "phase":  "now", "summary":  "사일로 구역을 홀로그램 디오라마로 보는 3D 원본 시안" }
   ],
   "common": [
     { "id": "COM-010", "name": "알림 센터", "pattern": "drawer", "phase": "now" },
