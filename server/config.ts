@@ -15,6 +15,8 @@ export const config = {
     /** Maintenance database used only to create `database` when it does not exist yet. */
     adminDatabase: env('AX_PG_ADMIN_DATABASE', 'postgres')
   },
+  /** Time-series store (D-85): influx (default) or postgres for servers without InfluxDB. */
+  tsStore: env('AX_TS_STORE', 'influx'),
   influx: {
     url: env('AX_INFLUX_URL', 'http://localhost:8086'),
     token: env('AX_INFLUX_TOKEN', 'ax-demo-token'),

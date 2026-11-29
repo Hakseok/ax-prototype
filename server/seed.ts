@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.ts';
 import { RECORD_DOCS, SERIES_DOCS, WHOLE_DOCS, BUCKETS, seriesPoints } from './documents.ts';
-import { resetBucket, writePoints } from './db/influx.ts';
+import { pgSeriesDdl } from './db/pgSeries.ts';
+import { TS_STORE, tsReset, tsWrite } from './db/timeseries.ts';
 import { ddl, tableByName } from './db/schema.ts';
 import { connect, insertRecords, quoteIdent, run } from './db/sql.ts';
 import { stateDdl } from './db/state.ts';
@@ -46,8 +47,8 @@ await plain.end();
 
 const pool = connect();
 // Re-seeding also clears the screen processing records (app_state): a full demo reset.
-for (const stmt of [...ddl(), ...stateDdl()]) await pool.query(stmt);
-for (const b of BUCKETS) await resetBucket(b);
+for (const stmt of [...ddl(), ...stateDdl(), ...pgSeriesDdl()]) await pool.query(stmt);
+for (const b of BUCKETS) await tsReset(b);
 
 const seq = new Map<string, number>();
 const nextSeq = (table: string, n: number) => {
@@ -89,7 +90,7 @@ for (const p of files) {
       return { path: p, key, tags, scale: ser.scaleOf(doc, tags) };
     }));
     const batch = [...seriesPoints(ser, doc)];
-    await writePoints(ser.bucket, batch);
+    await tsWrite(ser.bucket, batch, ser.scopeTag);
     points += batch.length;
     continue;
   }
@@ -103,4 +104,4 @@ await pool.end();
 
 const rows = [...seq.entries()].map(([t, n]) => `${t} ${n}`).join(', ');
 console.log(`db:seed 완료 — 파일 ${files.length}개, PostgreSQL 행: ${rows}`);
-console.log(`InfluxDB 점 ${points.toLocaleString()}개 (${BUCKETS.join(', ')}) · ${((Date.now() - t0) / 1000).toFixed(1)}초`);
+console.log(`${TS_STORE === 'postgres' ? 'PostgreSQL ts_point' : 'InfluxDB'} 점 ${points.toLocaleString()}개 (${BUCKETS.join(', ')}) · ${((Date.now() - t0) / 1000).toFixed(1)}초`);

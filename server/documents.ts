@@ -2,7 +2,8 @@
 // Records live in PostgreSQL tables (db/schema.ts), time series in InfluxDB. The API rebuilds the
 // exact document the generator wrote, so the screens and the calculation functions do not change.
 import { config } from './config.ts';
-import { readPoints, type Point } from './db/influx.ts';
+import type { Point } from './db/influx.ts';
+import { tsRead } from './db/timeseries.ts';
 import { tableByName, type TableSpec } from './db/schema.ts';
 import { run, selectRecords, type Pool } from './db/sql.ts';
 
@@ -190,7 +191,7 @@ async function readSeries(pool: Pool, def: SeriesDoc, path: string) {
   // TIMESTAMP text "YYYY-MM-DD HH:mm:ss" → "YYYY-MM-DDTHH:mm".
   const start = localToEpoch(f.from_at.slice(0, 16).replace(' ', 'T'));
   const step = f.step_min * 60;
-  const rows = await readPoints(def.bucket, def.measurement, def.scopeTag, f.scope, def.keyTags, start, start + length * step);
+  const rows = await tsRead(def.bucket, def.measurement, def.scopeTag, f.scope, def.keyTags, start, start + length * step);
   for (const r of rows) {
     const key = def.keyTags.map((t) => r.tags[t]).join('|');
     const arr = out[key];

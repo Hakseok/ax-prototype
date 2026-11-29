@@ -133,6 +133,8 @@ QUA-030(클레임·로트 추적)의 처리 단계는 유지하고 확장성(원
 
 ### 7.2 InfluxDB 2.7 (조직 `ax-demo`)
 
+공용 Windows 서버(D-85)처럼 InfluxDB가 없으면 `AX_TS_STORE=postgres`로 같은 점을 PostgreSQL 표 `ts_point`(버킷, 측정값, 범위, 태그, 시각, 값)에 둔다. 문서는 어느 쪽이든 같다(`db:verify`).
+
 | 버킷 | 측정값 | 태그 | 필드 | 간격 | 원본 파일 |
 | --- | --- | --- | --- | --- | --- |
 | `ax_energy` | `energy_hourly` | `site`, `line`, `carrier`(electricity·compressedAir·lng) | `value`(kWh·Nm³) | 1시간 | `energy/hourly-*` |

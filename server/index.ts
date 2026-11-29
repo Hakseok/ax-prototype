@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { config } from './config.ts';
 import { NotFound, readDocument } from './documents.ts';
-import { influxHealth } from './db/influx.ts';
+import { TS_STORE, tsHealth } from './db/timeseries.ts';
 import { db } from './db/sql.ts';
 import { deleteState, readState, STATE_KEY, writeAssistantLog, writeState, type AssistantLog } from './db/state.ts';
 import { llmStatus, relayChat, warmUp } from './llm.ts';
@@ -83,7 +83,7 @@ async function health() {
     .query('SELECT 1 AS ok')
     .then(() => true)
     .catch(() => false);
-  return { mode: 'db', postgres, influxdb: await influxHealth(), llm: await llmStatus() };
+  return { mode: 'db', postgres, timeSeries: TS_STORE, influxdb: TS_STORE === 'influx' ? await tsHealth() : null, llm: await llmStatus() };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -108,7 +108,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return json(req, res, 405, { error: '읽기 전용 경로입니다' });
     if (url.pathname === '/api/health') {
       const h = await health();
-      return json(req, res, h.postgres && h.influxdb ? 200 : 503, h);
+      return json(req, res, h.postgres && (TS_STORE === 'postgres' || h.influxdb) ? 200 : 503, h);
     }
     if (url.pathname.startsWith('/api/data/')) {
       const p = decodeURIComponent(url.pathname.slice('/api/data/'.length));

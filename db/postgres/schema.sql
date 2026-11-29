@@ -700,3 +700,18 @@ SELECT e->>'id' AS id, e->>'at' AS at, e->>'userId' AS user_id, e->>'action' AS 
        e->>'target' AS target, e->>'detail' AS detail
 FROM app_state s CROSS JOIN json_array_elements(s.body) x(e)
 WHERE s.state_key = 'audit-log';
+
+DROP TABLE IF EXISTS ts_point;
+
+CREATE TABLE ts_point (
+  bucket VARCHAR(40) NOT NULL,
+  measurement VARCHAR(40) NOT NULL,
+  scope VARCHAR(40) NOT NULL,
+  tags VARCHAR(200) NOT NULL,
+  at TIMESTAMPTZ NOT NULL,
+  value DOUBLE PRECISION NOT NULL
+);
+
+CREATE INDEX ix_ts_point_read ON ts_point (measurement, scope, at);
+
+COMMENT ON TABLE ts_point IS '시계열 점(D-85): InfluxDB 대신 PostgreSQL에 둘 때(AX_TS_STORE=postgres). 빈 칸은 점이 없음(미수신)';

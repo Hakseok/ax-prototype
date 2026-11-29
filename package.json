@@ -10,6 +10,7 @@
     "build:db": "tsc -b && vite build --mode db --outDir dist-db && node -e \"require('fs').rmSync('dist-db/mock',{recursive:true,force:true})\"",
     "preview": "vite preview",
     "build:artifact": "npm run build && node scripts/build-artifact.mjs",
+    "package:server": "node scripts/package-server.mjs",
     "gen:data": "node scripts/gen-data/index.mjs",
     "db:up": "docker compose -f db/docker-compose.yml up -d",
     "db:down": "docker compose -f db/docker-compose.yml down",
